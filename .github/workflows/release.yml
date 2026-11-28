@@ -48,7 +48,11 @@ concurrency:
 jobs:
   mac:
     name: macOS (Apple Silicon)
-    runs-on: macos-15
+    # macOS 26, for Xcode 26 and its SDK (as the dev build on JJ's Mac): an app
+    # built with an older SDK runs in macOS's compatibility mode, where a
+    # window's title sits in the middle of its bar (in full screen, the bar
+    # that slides down), not beside the window's buttons as in other apps.
+    runs-on: macos-26
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
