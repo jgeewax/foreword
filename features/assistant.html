@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>The assistant · Foreword</title>
-<meta name="description" content="How Foreword&#x27;s writing assistant works: a bar under what you select (Revise, Options, Ask, Review, Comment, Add to chat), one task at a time and a view of them all, an account of what it did in the book&#x27;s terms, the lines it changed marked in your text, pictures and files you attach to a message, files named with @, asking about a change, formulas in your book&#x27;s notation, Auto and six modes (Write, Ask, Discuss, Review, Options, Figures) and pinning one to its own model, answers you can check, with charts, reviews with a change for each problem, versions to pick from, the pages it can see, questions you answer in a panel, and how it talks with you.">
+<meta name="description" content="How Foreword&#x27;s writing assistant works: a bar under what you select (Revise, Options, Ask, Review, Comment, Add to chat), one task at a time and a view of them all, an account of what it did in the book&#x27;s terms, the lines it changed marked in your text, pictures and files you attach to a message, files named with @, asking about a change, formulas in your book&#x27;s notation, Auto and eight modes (Write, Ask, Chat, Discuss, Review, Options, Figures, Report) and pinning one to its own model, answers you can check, with charts, reviews with a change for each problem, versions to pick from, the pages it can see, questions you answer in a panel, and how it talks with you.">
 <meta property="og:title" content="The assistant · Foreword">
-<meta property="og:description" content="How Foreword&#x27;s writing assistant works: a bar under what you select (Revise, Options, Ask, Review, Comment, Add to chat), one task at a time and a view of them all, an account of what it did in the book&#x27;s terms, the lines it changed marked in your text, pictures and files you attach to a message, files named with @, asking about a change, formulas in your book&#x27;s notation, Auto and six modes (Write, Ask, Discuss, Review, Options, Figures) and pinning one to its own model, answers you can check, with charts, reviews with a change for each problem, versions to pick from, the pages it can see, questions you answer in a panel, and how it talks with you.">
+<meta property="og:description" content="How Foreword&#x27;s writing assistant works: a bar under what you select (Revise, Options, Ask, Review, Comment, Add to chat), one task at a time and a view of them all, an account of what it did in the book&#x27;s terms, the lines it changed marked in your text, pictures and files you attach to a message, files named with @, asking about a change, formulas in your book&#x27;s notation, Auto and eight modes (Write, Ask, Chat, Discuss, Review, Options, Figures, Report) and pinning one to its own model, answers you can check, with charts, reviews with a change for each problem, versions to pick from, the pages it can see, questions you answer in a panel, and how it talks with you.">
 <meta property="og:image" content="https://jgeewax.github.io/foreword/images/f/assistant-trace.webp">
 <meta name="theme-color" content="#fbfaf7" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#0b0e17" media="(prefers-color-scheme: dark)">
@@ -132,21 +132,23 @@
 </figure>
 
 <h2 id="modes">Modes</h2>
-<p>The mode button on the message box decides what kind of help you get, and each mode gives one kind: a change made, an answer, a review, a discussion, versions or a figure. <kbd>⇧</kbd><kbd>Tab</kbd> moves from one to the next. Switching mode keeps the <a href="assistants.html#model-and-effort">assistant, model and effort</a> you’re using. To discuss with one and write with another, pin a mode to its own.</p>
+<p>The mode button on the message box decides what kind of help you get, and each mode gives one kind: a change made, an answer, a conversation, a review, a discussion, versions, a figure or a report. <kbd>⇧</kbd><kbd>Tab</kbd> moves from one to the next. Switching mode keeps the <a href="assistants.html#model-and-effort">assistant, model and effort</a> you’re using. To discuss with one and write with another, pin a mode to its own.</p>
 <dl class="facts">
   <dt>Auto</dt><dd>Picks the mode for each message from what you ask, and it’s where the chat starts. The mode button shows its pick as you type (“✦ Auto · Review”, in that mode’s colour), and your message shows the mode it went in; hover over it to see why. Only a request to change the text goes in Write. A question, or anything it can’t place, goes in a mode that changes nothing. A button that asks in a mode of its own leaves the chat in Auto; choose a mode from the menu to leave it.</dd>
   <dt>Write</dt><dd>Writes and edits the book. Asked to rewrite a passage, it edits as a book editor would: it can reorder, join, split or cut sentences, and keeps what the passage says and how you sound. Ask it a question about your text instead (“does this analogy work?”) and it answers: its honest view first, a few other ways to put it, and at most one change, which you make with a click. Nothing changes until you say so.</dd>
   <dt>Ask</dt><dd>Answers questions about the book, a passage or a change, as <a href="#answers-you-can-check">a card you can check</a>, and suggests no changes. When it notices a problem, it offers to look at it in Review.</dd>
+  <dt>Chat</dt><dd>Just talks, about the book or anything else, when there’s nothing in particular to get done: plain words, no cards, and no steering back to the manuscript. Ask it for something another mode does and it says so, and offers that mode. Auto picks it for small talk and for a message that doesn’t ask for anything.</dd>
   <dt>Discuss</dt><dd>Thinks a passage or a direction through with you. It reads first, says honestly what it thinks, asks what would settle the question, and argues against a weaker idea, pointing to your own lines. It ends with <strong>Ways forward</strong>: a card for each direction, its favourite marked, with <span class="ui">Write it</span> and <span class="ui">Options</span>. It changes nothing until you take one.</dd>
   <dt>Review</dt><dd>Reads a passage, or what you name, for whatever you ask: <a href="#answers-you-can-check">a verdict</a>, then a change for each problem, which you make from its card or skip.</dd>
   <dt>Options</dt><dd>Versions of the selected passage to choose from, one to five. You put one in.</dd>
   <dt>Figures</dt><dd>Diagrams, charts, illustrations and tables, drawn in Typst, so they appear in the preview.</dd>
+  <dt>Report</dt><dd>For questions bigger than a passage: what’s working in a chapter, how two compare, how consistent the book is. It writes <a href="#reports">a report</a>, in a tab of its own.</dd>
 </dl>
 <figure class="small">
   <img src="../images/f/assistant-modes.webp" width="1283" height="720" alt="The mode menu open above the message box: Write, Ask, Discuss, Options and Figures, each with a line saying what it does, and a note that Shift-Tab switches mode.">
   <figcaption>The mode menu. Each mode says what it can and can’t do.</figcaption>
 </figure>
-<p>In Ask, Discuss, Review and Options, “changes nothing” is enforced by Foreword, not left to the assistant’s good behaviour: any attempt to change a file is refused, and in Auto too, whenever it picks one of them.</p>
+<p>In Ask, Chat, Discuss, Review, Options and Report, “changes nothing” is enforced by Foreword, not left to the assistant’s good behaviour: any attempt to change a file is refused, and in Auto too, whenever it picks one of them.</p>
 
 <h3 id="pinning-a-mode">Pinning a mode</h3>
 <p>Say you want quick answers in Ask and your best model in Write. Choose the assistant, model and effort for Ask, then pin it: <span class="ui">Pin Ask mode to these</span> in the mode menu, <code>/pin</code> in the message box, or the pin in the selection bar’s menu. Ask then runs on those whatever the other modes use, and leaving it brings your usual ones back. A pin shows beside the effort while you’re in a pinned mode (click it to unpin), and the mode menu lists what each pinned mode runs on. Whenever a switch changes what runs, the chat says so: “Ask mode is pinned to Claude Code · Haiku 5.5 · Low”. Auto always runs on your usual ones, whatever mode it picks, so pins apply when you choose a mode yourself.</p>
@@ -187,6 +189,12 @@
   <figcaption>“Three ways to open the book with more pull.” Option 2 is in, and selected in the editor. Option 1 or 3 is one click away.</figcaption>
 </figure>
 
+<h2 id="reports">Reports</h2>
+<p>Some questions are bigger than a passage. “What’s working in this chapter, and what isn’t?” “Compare this chapter’s structure to chapter 3.” “Look through my contents.” “How consistent are my chapters?” In Report mode, the assistant answers with a report: a verdict, what’s working, what isn’t and what to change, each with the places in the book that show it and a step to take. It changes nothing.</p>
+<p>The numbers in a report are Foreword’s own, not the assistant’s guess: each chapter’s words, sections, code blocks, figures, tables and TODOs, and the book’s own elements, such as its exercises or listings, beside the book’s median and each part’s average.</p>
+<p>A report opens in a tab. Its findings are cards: click a place to open the file at its line, and a step takes you to the mode it names, or leaves a TODO. <strong>By the numbers</strong> draws a bar for each chapter, grouped by part. <span class="ui">Run again</span> asks again, and the book’s earlier reports are a click away. Each report is kept in the book’s folder, in <code>.foreword/reports</code>, with the numbers as they were. View ▸ Reports opens the tab, and with no report yet it shows the book by the numbers and questions to start from.</p>
+<p>For a question about the whole book, every chapter is read on its own first, three at a time, and the report is written from what each reading found. The chat shows how far it’s got and about how long is left, with a chip for each chapter that fills as it’s read; <span class="ui">Write it now</span> writes the report from the chapters read so far. By default a faster model from the same assistant reads the chapters, and the report is written with more thought. Settings ▸ Assistant ▸ <span class="ui">Reports on the whole book</span> changes both.</p>
+
 <h2 id="when-it-needs-a-decision">When it needs a decision</h2>
 <p>Rather than burying questions in a long reply, the assistant asks them in a panel that takes the message box’s place, one at a time. Each has a short title, two to four answers with a line each, and the one it would pick marked <strong>Recommended</strong>. There’s always room for an answer of your own. Number keys choose, the arrow keys move between questions, and a last tab shows all your answers before you send them. Whatever you’d typed in the message box is still there afterwards.</p>
 <figure class="small">
@@ -197,7 +205,7 @@
 <h2 id="slash-commands">Slash commands</h2>
 <p>Type <code>/</code> in the message box for a list of shortcuts. “Rewrite this /options” switches to Options and leaves “Rewrite this” in the box, ready to send. A slash inside a word, as in “and/or”, is left alone.</p>
 <dl class="facts">
-  <dt>Modes</dt><dd><code>/auto</code> <code>/write</code> <code>/ask</code> <code>/discuss</code> <code>/review</code> <code>/options</code> <code>/figures</code></dd>
+  <dt>Modes</dt><dd><code>/auto</code> <code>/write</code> <code>/ask</code> <code>/chat</code> <code>/discuss</code> <code>/review</code> <code>/options</code> <code>/figures</code> <code>/report</code></dd>
   <dt>Tasks</dt><dd><code>/new</code> <code>/done</code> <code>/stop</code> <code>/resume</code></dd>
   <dt>Settings</dt><dd><code>/model sonnet</code> <code>/effort high</code> <code>/assistant codex</code> <code>/pin</code> <code>/unpin</code></dd>
   <dt>The book</dt><dd><code>/fix</code> (every open review comment) <code>/export</code> <code>/pdf</code></dd>
@@ -226,7 +234,7 @@
   </article>
   <nav class="doc-next"><a href="templates.html"><small>← Previous</small><b>Templates and samples</b></a><a class="next" href="permissions.html"><small>Next →</small><b>Permissions</b></a></nav>
   <div class="doc-cta">
-    <p><strong>Foreword is free, for Macs with Apple Silicon.</strong> <span data-version>Version 0.13.1</span>, macOS 13 or later. It carries Typst’s tools inside, and keeps itself up to date.</p>
+    <p><strong>Foreword is free, for Macs with Apple Silicon.</strong> <span data-version>Version 0.14.0</span>, macOS 13 or later. It carries Typst’s tools inside, and keeps itself up to date.</p>
     <a class="button" data-download href="https://github.com/jgeewax/foreword/releases/latest/download/Foreword_aarch64.dmg"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M16.37 12.6c-.02-2.27 1.86-3.36 1.94-3.41-1.06-1.55-2.7-1.76-3.28-1.78-1.4-.14-2.73.82-3.44.82-.71 0-1.8-.8-2.96-.78-1.52.02-2.93.89-3.71 2.25-1.59 2.75-.41 6.81 1.13 9.04.75 1.09 1.65 2.31 2.82 2.27 1.13-.05 1.56-.73 2.93-.73 1.37 0 1.75.73 2.95.71 1.22-.02 1.99-1.11 2.73-2.2.86-1.26 1.21-2.48 1.23-2.55-.03-.01-2.36-.9-2.34-3.64zM14.12 5.94c.62-.76 1.04-1.8.93-2.85-.9.04-1.99.6-2.63 1.35-.58.66-1.08 1.73-.95 2.75 1 .08 2.03-.51 2.65-1.25z"/></svg> Download for Mac</a>
   </div>
 </main>
