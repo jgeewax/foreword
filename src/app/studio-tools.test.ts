@@ -6,6 +6,7 @@ import { STUDIO_TOOL_NAMES, studioToolName } from '../services/agent/studio-tool
 import type { AgentMode } from '../services/agent/modes';
 import { DEFAULT_SETTINGS, type AppSettings, type AssistantId } from './settings';
 import { handleMcp, parsePages, pngSize, TOOLS, type BookHost, type ModelChoice, type StudioHost } from './studio-tools';
+import { profileBook } from './book-profile';
 import { describePermission, describeTool, NO_NAMES } from './tool-labels';
 
 /** A PNG's first bytes (signature and header) for a page of this size, base64, as Tinymist sends one. */
@@ -38,6 +39,16 @@ function book(over: Partial<BookHost> = {}): BookHost & { drawn: { pages: number
     }),
     problems: () => [],
     comments: async () => [],
+    profile: async () =>
+      profileBook(
+        '#part("One")\n#include "ch/a.typ"\n#include "ch/b.typ"\n',
+        'main.typ',
+        [
+          { path: 'ch/a.typ', numbered: true },
+          { path: 'ch/b.typ', numbered: true },
+        ],
+        (p) => ({ 'ch/a.typ': '= Alpha\n\n== One\n\n#exercise[x]\n', 'ch/b.typ': '= Beta\n\n== One\n== Two\n\n#exercise[x]\n#exercise[y]\n' })[p] ?? null,
+      ),
     ...over,
   };
 }
@@ -122,6 +133,7 @@ describe('Foreword’s tools, as an MCP server', () => {
       'book_outline',
       'book_problems',
       'review_comments',
+      'book_profile',
     ]);
     for (const t of list.result.tools) expect(t.inputSchema.type).toBe('object');
     expect((await rpc(h, 'resources/list')).error.code).toBe(-32601);
@@ -216,7 +228,7 @@ describe('Foreword’s tools, as an MCP server', () => {
     expect(t.did).toEqual(['assistant claude {"model":"default"}', 'model {"model":"sonnet","effort":"high"}', 'mode discuss']);
     // Plan, Discuss's old name, is Discuss.
     expect((await call(t.h, 'set_mode', { mode: 'Plan' })).text).toBe('When your reply ends, the chat switches to Discuss mode.');
-    expect((await call(t.h, 'set_mode', { mode: 'draft' })).text).toBe('No mode is called “draft”: auto, write, ask, chat, discuss, review, options, figures.');
+    expect((await call(t.h, 'set_mode', { mode: 'draft' })).text).toBe('No mode is called “draft”: auto, write, ask, chat, discuss, review, options, figures, report.');
     expect((await call(t.h, 'set_mode', { mode: 'Auto' })).text).toBe('When your reply ends, the chat switches to Auto.');
   });
 
@@ -403,6 +415,21 @@ describe('the book as the author sees it', () => {
     expect(r.text).toMatch(/1 comment you changed the passage for, waiting for the author to keep or undo:\n- c3 at chapters\/two\.typ:4/);
     expect(r.text).toMatch(/Fix all in Review/);
   });
+
+  it('book_profile: Foreword’s counts for every chapter, or those asked for with their headings, and what it can’t find', async () => {
+    const all = await call(host().h, 'book_profile');
+    expect(all.text).toMatch(/^Foreword's own counts, from the book's files as they are now \(with unsaved changes\): all 2 chapters/);
+    expect(all.text).toContain('| Ch | Title | Part | Words | Sections | #exercise |');
+    expect(all.text).toContain('| 2 | Beta (ch/b.typ) | 1 | 7 | 2 | 2 |');
+    const one = await call(host().h, 'book_profile', { chapters: 'Beta', headings: true });
+    expect(one.text).toContain("1 of the book's 2 chapters");
+    expect(one.text).toContain('Chapter 2, Beta (ch/b.typ):\n    1  = Beta\n    3    == One');
+    const missing = await call(host().h, 'book_profile', { chapters: '7' });
+    expect(missing.error).toBe(true);
+    expect(missing.text).toBe('No chapter is “7”. Give numbers (“3, 22”), a range (“1-4”), a file or words of a title. The book’s chapters: 1. Alpha; 2. Beta.');
+    const none = await call(host('allow', 'yes', book({ profile: async () => null })).h, 'book_profile');
+    expect(none.text).toMatch(/no main file that includes chapters/);
+  });
 });
 
 describe('the tools as the assistants name them', () => {
@@ -418,7 +445,7 @@ describe('the tools as the assistants name them', () => {
   it('are all of them; OpenCode asks about each by name: those that look are allowed, those that change follow the settings permission', () => {
     expect([...STUDIO_TOOL_NAMES]).toEqual(TOOLS.map((t) => t.name));
     const effect = (preset: keyof typeof PRESETS, t: string) => decide(`foreword_${t}`, ['*'], sessionRules(PRESETS[preset].permissions));
-    for (const t of ['get_settings', 'list_models', 'open_settings', 'view_pages', 'book_outline', 'book_problems', 'review_comments'])
+    for (const t of ['get_settings', 'list_models', 'open_settings', 'view_pages', 'book_outline', 'book_problems', 'review_comments', 'book_profile'])
       for (const p of ['ask', 'edit', 'readonly'] as const) expect(effect(p, t), `${p} ${t}`).toBe('allow');
     for (const t of ['change_settings', 'set_model', 'switch_assistant', 'set_mode']) {
       expect(effect('ask', t)).toBe('ask');
@@ -458,6 +485,10 @@ describe('the tools as the assistants name them', () => {
     expect(describeTool('foreword_view_pages', { pages: '7' }, NO_NAMES).running).toBe('Looking at page 7');
     expect(describeTool('foreword_book_outline', {}, NO_NAMES).done).toBe('Looked at where the chapters fall');
     expect(describeTool('foreword_review_comments', {}, NO_NAMES).done).toBe('Read your review comments');
+    expect(describeTool('foreword_book_profile', {}, NO_NAMES).done).toBe('Counted what each chapter holds');
+    expect(describeTool('foreword_book_profile', { chapters: '3, 22', headings: true }, NO_NAMES)).toMatchObject({ done: 'Counted what chapters 3, 22 hold', note: 'with their headings' });
+    expect(describeTool('foreword_book_profile', { chapters: '18' }, NO_NAMES).running).toBe('Counting what chapter 18 holds');
+    expect(describeTool('foreword_book_profile', { chapters: '1-4' }, NO_NAMES).done).toBe('Counted what chapters 1–4 hold');
   });
 });
 

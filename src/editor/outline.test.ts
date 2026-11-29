@@ -16,6 +16,11 @@ describe('headings', () => {
     expect(headings(lines, 'typst').map((h) => h.title)).toEqual(['Real']);
   });
 
+  it('follows a raw block that opens mid-line, as in a listing', () => {
+    const lines = ['#listing(caption: [Code])[```python', '= not a heading', '```]', '', '```', 'output', '```', '', '== After it', 'With ```inline``` raw', '== And after that ```x``` too'];
+    expect(headings(lines, 'typst').map((h) => h.title)).toEqual(['After it', 'And after that x too']);
+  });
+
   it('reads Markdown headings, outside code blocks', () => {
     const lines = ['# Style guide', '## Voice ##', '```', '# a shell comment', '```', '~~~', '## nope', '~~~', '#hashtag'];
     expect(headings(lines, 'markdown')).toEqual([

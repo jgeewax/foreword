@@ -23,10 +23,11 @@ export const STUDIO_TOOL_NAMES = [
   'book_outline',
   'book_problems',
   'review_comments',
+  'book_profile',
 ] as const;
 
 /** Those that change nothing (opening Settings is for the author to act): never asked about. The others follow the settings permission. */
-export const STUDIO_LOOK_TOOLS: readonly string[] = ['get_settings', 'list_models', 'open_settings', 'view_pages', 'book_outline', 'book_problems', 'review_comments'];
+export const STUDIO_LOOK_TOOLS: readonly string[] = ['get_settings', 'list_models', 'open_settings', 'view_pages', 'book_outline', 'book_problems', 'review_comments', 'book_profile'];
 
 /** The tool's own name ("set_model") from the name an assistant gives it, or null if it isn't one of ours. */
 export function studioToolName(name: unknown): string | null {

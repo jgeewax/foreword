@@ -81,6 +81,13 @@ const PATHS: Record<string, ReactNode> = {
     </>
   ),
   code: <path d="M8 7.5L3.5 12 8 16.5M16 7.5l4.5 4.5-4.5 4.5M13.6 5l-3.2 14" />,
+  // A report: a page with bars on it (Report mode's tab and card).
+  report: (
+    <>
+      <rect x="4.5" y="3.5" width="15" height="17" rx="2.2" />
+      <path d="M8.5 16.5v-3M12 16.5v-6.5M15.5 16.5v-4.5M8.5 7h7" />
+    </>
+  ),
   todos: (
     <>
       <rect x="3.5" y="4" width="6.5" height="6.5" rx="1.6" />

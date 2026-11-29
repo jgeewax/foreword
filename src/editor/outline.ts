@@ -21,7 +21,8 @@ export function headings(lines: readonly string[], language: string): Heading[] 
   if (!pattern) return [];
   const out: Heading[] = [];
   // Not in raw blocks (``` in Typst, ``` or ~~~ in Markdown) or Typst's block comments.
-  const fences = language === 'typst' ? /^\s*(`{3,})(.*)$/ : /^\s*(`{3,}|~{3,})(.*)$/;
+  // A Typst raw block can open mid-line, as in `#listing[```python`, and its closing ``` then starts a line.
+  const fences = language === 'typst' ? /(`{3,})(.*)$/ : /^\s*(`{3,}|~{3,})(.*)$/;
   let fence: string | null = null;
   let comment = false;
   let math = false;
@@ -35,11 +36,12 @@ export function headings(lines: readonly string[], language: string): Heading[] 
       return;
     }
     const f = fences.exec(text);
-    if (f) {
-      // In Typst, ```typ #x``` on one line is raw text, not a block.
-      if (language !== 'typst' || !f[2].includes(f[1])) fence = f[1];
+    // In Typst, ```typ #x``` on one line is raw text, not a block.
+    if (f && (language !== 'typst' || !f[2].includes(f[1]))) {
+      fence = f[1];
       return;
     }
+    if (f && /^\s*`{3}/.test(text)) return;
     if (language === 'typst' && /^\s*\/\*/.test(text) && !text.includes('*/')) {
       comment = true;
       return;

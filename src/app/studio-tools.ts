@@ -20,6 +20,7 @@ import { ZOOM_STEPS } from '../lib/zoom';
 import { AGENT_STYLE_FILE, AGENT_STYLES } from '../services/agent/agent-style';
 import type { Level } from '../services/agent/permissions';
 import type { PreviewScope } from './book-state';
+import { chaptersNamed, profileText, type BookProfile } from './book-profile';
 import { describeTool, NO_NAMES } from './tool-labels';
 import { ASSISTANT_NAMES, ASSISTANTS, AUTO_SAVE_MINUTES, EDITOR_COLUMNS, EDITOR_FONT_SIZES, sanitize, type AppSettings, type AssistantId } from './settings';
 
@@ -58,6 +59,8 @@ export type BookHost = {
   problems(): BookProblem[];
   /** The review comments not yet resolved. */
   comments(): Promise<CommentRow[]>;
+  /** What each chapter holds, counted from the files as they are now (book-profile.ts); null without a main file that includes chapters. */
+  profile(): Promise<BookProfile | null>;
 };
 
 /** What the tools act on: Foreword (studio.ts), or a test's stand-in. */
@@ -168,6 +171,7 @@ const MODE_WORDS: Record<ChatMode, string> = {
   review: 'a change for each problem found, to make or skip',
   options: 'versions of a passage to pick from',
   figures: 'diagrams, charts, illustrations and tables, as code',
+  report: 'a report on a chapter, chapters side by side or the whole book, in a tab of its own',
 };
 
 /** A tool's answer: words, and pictures after them (PNGs, base64). */
@@ -609,10 +613,34 @@ export const TOOLS: Tool[] = [
         .join('\n');
     },
   },
+  {
+    name: 'book_profile',
+    title: 'What each chapter holds',
+    description:
+      "Foreword's own counts of what each chapter of the book holds, from its files as they are now (with unsaved changes): words, sections and subsections, code blocks, figures, tables, the book's own elements (the calls its chapters share on lines of their own, as #exercise(…) or #listing[…]), and TODOs, with the book's median and its parts. With headings, also each chapter's headings and the file and line each is written on: its shape. For any question about how long chapters are, what they hold or how alike they are, use these numbers rather than counting by hand. Every chapter by default, or some of them.",
+    inputSchema: {
+      type: 'object',
+      properties: {
+        chapters: { type: 'string', description: 'Some chapters: numbers ("3, 22"), a range ("1-4"), a file, or words of a title; all of them if left out' },
+        headings: { type: 'boolean', description: "Also each chapter's headings and where they're written" },
+      },
+      additionalProperties: false,
+    },
+    readOnly: true,
+    run: async (input, host) => {
+      const profile = await host.book.profile();
+      if (!profile?.all.length) throw new ToolError('This book has no main file that includes chapters, so there’s nothing to count chapter by chapter: read its files instead.');
+      const found = chaptersNamed(profile, words(input.chapters));
+      if ('missing' in found)
+        throw new ToolError(`No chapter is “${found.missing}”. Give numbers (“3, 22”), a range (“1-4”), a file or words of a title. The book’s chapters: ${profile.all.map((c) => (c.number === null ? c.title : `${c.number}. ${c.title}`)).join('; ')}.`);
+      const only = found.chapters === profile.chapters ? undefined : found.chapters;
+      return profileText(profile, { only, withHeadings: input.headings === true || input.headings === 'true' });
+    },
+  },
 ];
 
 const SERVER_INSTRUCTIONS =
-  'Foreword’s own tools. Its settings: when the author asks to change how Foreword works (which assistant, model, effort or chat mode, the editor’s text size, wrapping, rulers, marks, zoom…), use these tools rather than editing files. get_settings first. Changes to the assistant itself happen when your reply ends. And the book as the author sees it, which its files don’t show: view_pages (its pages as typeset now, as images), book_outline (the page each chapter and section starts on), book_problems (Typst’s errors and warnings) and review_comments (the author’s notes on passages).';
+  'Foreword’s own tools. Its settings: when the author asks to change how Foreword works (which assistant, model, effort or chat mode, the editor’s text size, wrapping, rulers, marks, zoom…), use these tools rather than editing files. get_settings first. Changes to the assistant itself happen when your reply ends. And the book as the author sees it, which its files don’t show: view_pages (its pages as typeset now, as images), book_outline (the page each chapter and section starts on), book_problems (Typst’s errors and warnings), review_comments (the author’s notes on passages) and book_profile (exact counts of what each chapter holds, and its headings).';
 
 /** The MCP versions this server speaks (the newest first); a client's own is used when it's one of them. */
 const PROTOCOL_VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'];

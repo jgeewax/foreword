@@ -15,7 +15,7 @@ import { AGENT_MODES, modeConfig, type AgentMode } from './modes';
 /** The assistant's instructions in Auto: what it is, then every mode's own. */
 export const AUTO_INSTRUCTIONS = `# Auto: a mode for each message
 
-The author has Foreword pick the chat's mode for each of their messages, from what they ask: Write (the change, made in the book), Ask (an answer, with nothing to change), Chat (a conversation, with nothing to get done), Discuss (your view, the questions that would settle it, and directions to take), Review (a change for each problem found, which the author makes or skips), Options (versions of a passage to pick from) or Figures (diagrams, charts, illustrations). Each message names its mode, in a note after the author's words: "(Foreword, Auto: this message is in Review mode…)".
+The author has Foreword pick the chat's mode for each of their messages, from what they ask: Write (the change, made in the book), Ask (an answer, with nothing to change), Chat (a conversation, with nothing to get done), Discuss (your view, the questions that would settle it, and directions to take), Review (a change for each problem found, which the author makes or skips), Options (versions of a passage to pick from), Figures (diagrams, charts, illustrations) or Report (a report on a chapter, chapters side by side, the contents or the whole book). Each message names its mode, in a note after the author's words: "(Foreword, Auto: this message is in Review mode…)".
 
 Reply to each message as that mode's section below says, whatever mode the messages before it were in: in a section, "this mode" means a message in that mode. Only in Write and Figures can you change files; in the others, any change you try is refused. If the mode picked doesn't fit the message, answer what you can in it and offer the one that fits (Another mode for this?).
 
@@ -51,6 +51,10 @@ const WHY = {
   problem: 'you named a problem: a change for each, to make or skip',
   discuss: 'you’re weighing it up: a view, questions and directions',
   question: 'a question: an answer, with nothing changed',
+  report: 'you asked for a report: what’s working, what isn’t, in a tab of its own',
+  compare: 'you’re comparing chapters: a report, side by side',
+  book: 'a question about the book as a whole: a report',
+  assess: 'what’s working and what isn’t: a report',
   chat: 'you want to talk: a chat, with nothing to get done',
   social: 'small talk: a chat',
   unsure: 'nothing here asks for anything: a chat, with nothing changed',
@@ -306,6 +310,40 @@ const OPTIONS = [
 /** "What are my options for the structure?" is a question of direction, not versions of a passage. */
 const OPTIONS_NOT = /\bwhat (?:are|were|'re) (?:the|my|our|some|your) (?:options|alternatives)\b/;
 
+/** A report asked for by name: "write me a report on…", "a report on my chapters", "an assessment of chapter 3". */
+const REPORT_ASK =
+  /\b(?:report|write-?up|assessment)s?\s+(?:on|about|of|for)\b|\b(?:write|give|make|do|prepare|produce|put together|draw up|generate|create|run)\s+(?:me\s+|us\s+)?(?:a|an|the|another|one more|new)\s+(?:(?:full|short|quick|brief|detailed|thorough|proper|honest|new|consistency)\s+)*(?:report|assessment|write-?up)\b|^(?:a\s+)?report\b/;
+
+/** What's bigger than a passage: the chapters, the book, its parts, its contents. */
+const BIG =
+  /\b(?:chapters|parts|(?:the|my|this) (?:whole |entire )?(?:book|manuscript)|(?:table of )?contents|toc|book-?wide|across (?:the |all |my )?(?:chapters|book|parts))\b/;
+/** A chapter named or pointed to: "chapter 3", "this chapter", "ch 12". */
+const A_CHAPTER = /\b(?:chapter|ch) ?[\w·]+|\b(?:this|that|the|my|each|every|a|one) chapter\b/;
+
+/** Asking how it's working, as a whole: "what's working, what's not", "strengths and weaknesses". */
+const ASSESS =
+  /\bwhat'?s (?:working|not working|good|bad|strong|weak|not|missing)\b|\bwhat (?:is|isn't|are|aren't) (?:working|good|not)\b|\bwhat (?:works|doesn't)\b|\bstrengths?\b|\bweakness(?:es)?\b|\bholds? up\b|\bbig picture\b|\bwhat should (?:change|i change|we change|go)\b|\b(?:is|are) (?:it|this|that|they|these|those|chapter [\w·]+|the chapters|my chapters) (?:really |actually )?working\b/;
+
+/** Two chapters side by side: "compare chapter 3 with 22", "how does chapter 3 compare", "ch 3 vs ch 22". */
+const COMPARE = [
+  /\bcompar(?:e|ing|ison)\b.*\b(?:chapters?|ch ?\d|parts?|structure|layout|shape)\b/,
+  /\bhow (?:does|do) (?:chapter|ch) ?[\w·]+ (?:compare|stack up|measure up)\b/,
+  /\b(?:chapter|ch) ?[\w·]+ (?:vs|versus) (?:chapter |ch ?)?[\w·]+/,
+];
+
+/** How the chapters hold together: "how consistent are my chapters", "similar numbers of code blocks". */
+const CONSISTENT = [
+  /\b(?:consistent|consistency|uniform|inconsistent|inconsistency|balanced|even|similar|alike|the same)\b.*\b(?:chapters|parts)\b/,
+  /\b(?:chapters|parts)\b.*\b(?:consistent|consistency|uniform|inconsistent|balanced|similar|alike|the same (?:length|structure|shape))\b/,
+];
+const SIMILAR = /\b(?:similar|same|different|comparable) (?:numbers?|amounts?|counts?|lengths?|structures?|shapes?) of\b|\bsimilar (?:structure|length|shape|layout)\b/;
+
+/** The book's contents and shape: "my table of contents", "the chapter layout", "the order of the chapters". */
+const CONTENTS =
+  /\b(?:table of contents|toc|(?:my|the|its|this) contents|chapter (?:layout|order|structure|list|breakdown)|(?:book'?s?|overall|whole|the|my) (?:structure|layout|shape|organi[sz]ation|outline|arc)|order of (?:the |my )?chapters|how (?:the|my) (?:chapters|parts) (?:are )?(?:laid out|ordered|organi[sz]ed|structured|arranged))\b/;
+/** A look at it, or a view of it asked for. */
+const LOOK = /\b(?:look (?:through|over|at)|go (?:through|over)|read (?:through|over)|review|check|assess|evaluate|critique|thoughts|feedback|what do you think|opinion|your take|work|working)\b/;
+
 /** Asks for a review, at the start: "proofread", "check chapter 3", "go over the opening". */
 const REVIEW_START =
   /^(?:review|re-?read|proof-?read|proof read|copy-?edit|copy edit|line-?edit|line edit|critique|check|double-?check|fact-?check|sanity-?check|look (?:over|through)|(?:take|have) a (?:quick |close |good )?look(?: at| over)?|go (?:over|through)|read (?:over|through)|audit|vet|assess|evaluate|grade|mark up|inspect|examine|give me (?:feedback|notes|a review|your notes|a critique)|any (?:typos|mistakes|errors|problems|issues|notes|feedback|suggestions))\b/;
@@ -400,8 +438,9 @@ const ABOUT_BOOK =
 // ---- the pick ------------------------------------------------------------------------------
 
 /**
- * The mode for a message the author typed, by what it asks for: a figure, then
- * versions, then a change to the text (Write), a review, a direction weighed
+ * The mode for a message the author typed, by what it asks for: a report asked
+ * for by name, a figure, then versions, then a change to the text (Write), a
+ * report on something bigger than a passage, a review, a direction weighed
  * (Discuss), a problem named (Review), a follow-up to the message before, and
  * a question (Ask). Small talk is a chat, and so is what's left, unless it
  * goes on in a mode before it that can't change the book.
@@ -409,7 +448,9 @@ const ABOUT_BOOK =
 export function pickMode(text: string, { change = false, last = null }: AutoCues = {}): AutoPick {
   const t = ownWords(norm(text));
   const pick = (mode: AgentMode, why: string): AutoPick => ({ mode, why });
-  if (!t.trim()) return last ? pick(last, followUp(last)) : pick('ask', WHY.question);
+  // After a report, what isn't asked for again is a question about it: an answer, not another report.
+  const again = last === 'report' ? null : last;
+  if (!t.trim()) return again ? pick(again, followUp(again)) : pick('ask', WHY.question);
   const parts = partsOf(t).map(opening);
   const whole = opening(t.replace(/\n+/g, ' '));
   // "Add two vectors: what happens?" asks what happens.
@@ -423,6 +464,8 @@ export function pickMode(text: string, { change = false, last = null }: AutoCues
     COMMA_EDIT.test(t) ||
     (last !== 'options' && words(whole.said) <= 8 && BARE.test(whole.said));
   if (change) return edit ? pick('write', WHY.edit) : pick('ask', WHY.change);
+  // "Write me a report on…" asks for a report, not for writing.
+  if (REPORT_ASK.test(t)) return pick('report', WHY.report);
   if (parts.some((p) => FIGURE_MAKE.test(p.text) || FIGURE_INTO.test(p.text) || FIGURE_START.test(p.text) || DRAW.test(p.text))) return pick('figures', WHY.figure);
   // "Help me decide between the two openings" weighs versions; it doesn't ask for more.
   if (!OPTIONS_NOT.test(t) && parts.some((p) => !DISCUSS_START.test(p.said) && OPTIONS.some((re) => re.test(p.text)))) return pick('options', WHY.options);
@@ -431,7 +474,12 @@ export function pickMode(text: string, { change = false, last = null }: AutoCues
   const talk = smallTalk(t);
   if (talk === 'social') return pick('chat', WHY.social);
   if (CHAT_ASK.test(whole.said.replace(/[\s.!?…]+$/, ''))) return pick('chat', WHY.chat);
-  if (talk === 'filler' && !(last && modeConfig(last).readOnly)) return pick('chat', WHY.social);
+  if (talk === 'filler' && !(again && modeConfig(again).readOnly)) return pick('chat', WHY.social);
+  // Bigger than a passage, before Review: "review this chapter: what's working, what's not?" asks for a report.
+  if (COMPARE.some((re) => re.test(t))) return pick('report', WHY.compare);
+  if (CONSISTENT.some((re) => re.test(t)) || (SIMILAR.test(t) && (BIG.test(t) || A_CHAPTER.test(t)))) return pick('report', WHY.book);
+  if (CONTENTS.test(t) && (LOOK.test(t) || ASSESS.test(t))) return pick('report', WHY.book);
+  if (ASSESS.test(t) && (BIG.test(t) || A_CHAPTER.test(t))) return pick('report', WHY.assess);
   if (parts.some((p) => REVIEW_START.test(p.text)) || REVIEW_ANY.some((re) => re.test(t))) return pick('review', WHY.review);
   // A chat goes on as one, its musings and questions too ("I think I'll take a break", "what do you think of Dune?"), until it asks for something done or turns to the book's own places.
   if (last === 'chat' && !ABOUT_BOOK.test(t)) return pick('chat', followUp('chat'));
@@ -446,5 +494,5 @@ export function pickMode(text: string, { change = false, last = null }: AutoCues
   const after = lead.replace(FOLLOW_UP, '');
   if (last && ((FOLLOW_UP.test(lead) && !WH.test(after)) || (last === 'options' && words(whole.said) <= 8 && BARE.test(whole.said)))) return pick(last, followUp(last));
   if (t.trimEnd().endsWith('?') || parts.some((p) => QUESTION_START.test(p.said))) return pick('ask', WHY.question);
-  return last && modeConfig(last).readOnly ? pick(last, followUp(last)) : pick('chat', WHY.unsure);
+  return again && modeConfig(again).readOnly ? pick(again, followUp(again)) : pick('chat', WHY.unsure);
 }

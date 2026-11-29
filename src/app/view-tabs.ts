@@ -9,6 +9,8 @@ export const HISTORY_FILE_TAB = 'view:history-file';
 export const GIT_TAB = 'view:git';
 /** The book's TODOs, or one chapter's, beside the chapter itself (TodoTab.tsx). */
 export const TODO_TAB = 'view:todos';
+/** A report from Report mode, read from its file in .foreword/reports, or the book by the numbers (ReportTab.tsx). */
+export const REPORT_TAB = 'view:report';
 
 /** A tab that shows something other than a file (no file's path starts with "view:"). */
 export const isViewTab = (tab: string) => tab.startsWith('view:');

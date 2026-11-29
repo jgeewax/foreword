@@ -228,6 +228,31 @@ const CASES: [string, AgentMode, AutoCues?][] = [
   ['Was this needed?', 'ask', { change: true }],
   ['put it back', 'write', { change: true }],
 
+  // Report: bigger than a passage, as the author asked it (2026-11-29).
+  ['review this chapter. whats working, whats not?', 'report'],
+  ['compare the structure and alyout of this chapter to another', 'report'],
+  ['look through my table of contents and chapter layout. whats good? whats working? whats not? what should change?', 'report'],
+  ['write me a report on my chapters and how consistent they are? do they use similar numbers of code blocks? do they hvae similar structure? etc', 'report'],
+  ['How consistent are my chapters?', 'report'],
+  ['How does chapter 3 compare with chapter 22?', 'report'],
+  ['ch 3 vs ch 22', 'report'],
+  ['Is chapter 18 working?', 'report'],
+  ['What are the strengths and weaknesses of the book?', 'report'],
+  ['Give me a report on chapter 5', 'report'],
+  ['an assessment of part 2', 'report'],
+  ['and chapter 4?', 'report', { last: 'report' }],
+  // …and what stays where it was.
+  ['review chapter 3 for clarity', 'review'],
+  ['rewrite chapter 3 so it is consistent with the other chapters', 'write'],
+  ['Make the chapters more consistent', 'write'],
+  ['draw a chart of chapter lengths', 'figures'],
+  ['what is the table of contents?', 'ask'],
+  ['is this section working?', 'ask'],
+  ['What’s working in this paragraph?', 'ask'],
+  // After a report, a question about it is answered, not reported on again.
+  ['Why do you say chapter 18 has no figures?', 'ask', { last: 'report' }],
+  ['thanks!', 'chat', { last: 'report' }],
+
   // Chat: small talk, asking just to talk, and what asks for nothing (2026-11-29).
   ['hi', 'chat'],
   ['Hello!', 'chat'],
@@ -275,6 +300,7 @@ describe('Auto’s pick for a message', () => {
   it('nothing but files: as the message before, else an answer', () => {
     expect(pickMode('', { last: 'review' }).mode).toBe('review');
     expect(pickMode('  ').mode).toBe('ask');
+    expect(pickMode('', { last: 'report' }).mode).toBe('ask');
   });
 
   it('what it can’t place goes in a mode that can’t change the book', () => {

@@ -63,7 +63,11 @@ import { initialProofing, Proofing, type ProofingState } from './proofing';
 import { bookLanguage, checkable, languageName, PROOFING_KEYS, proofOptions } from './proofing-core';
 import { History, initialHistory, type ChangedFile, type HistoryState } from './history';
 import { proseDiff } from './prose-diff';
-import { fileTabs, GIT_TAB, GUIDE_TAB, HISTORY_FILE_TAB, HISTORY_TAB, isViewTab, TODO_TAB } from './view-tabs';
+import { fileTabs, GIT_TAB, GUIDE_TAB, HISTORY_FILE_TAB, HISTORY_TAB, isViewTab, REPORT_TAB, TODO_TAB } from './view-tabs';
+import { profileBook, type BookProfile } from './book-profile';
+import { findingMessage, isReportFile, parseReportFile, reportEntry, reportMarkdown, reportNumbers, reportPath, withTodoAt, writtenStamp, REPORTS_DIR, type ReportEntry, type ReportNumbers, type SavedReport } from './reports';
+import { hasReport, reportOf, type Finding, type ReportNext } from '../services/agent/report-block';
+import { againMessage } from '../services/agent/report-mode';
 import { todoKey, type BookChapter, type TodoRef, type TodoScope } from './todo-tab';
 import { bookFolder, type BookLocation, PAPER_TEMPLATES, paperExtras, paperSetupMessage, TEMPLATES, templateFiles, typstLength } from '../templates';
 import { SAMPLES, SAMPLES_FOLDER } from '../samples';
@@ -214,6 +218,8 @@ export type ChatItem =
       made?: Record<number, 'here' | 'write'>;
       /** Those made in the editor that only took words out: what they took, and the text either side, so Show and Undo find the place. */
       removed?: Record<number, Removal>;
+      /** A Report mode reply's report, saved: its file in .foreword/reports. */
+      report?: string;
     }
   /**
    * The assistant asks (choices, several choices, yes or no, or its own words)
@@ -551,6 +557,13 @@ export type StudioState = {
    */
   todoTab: { scope: TodoScope; chapter: string | null; selected: TodoRef | null; done: DoneTodo[] };
   /**
+   * The report tab (ReportTab.tsx): the report shown, read from its file in
+   * .foreword/reports (null: none yet, or the book as it is now), the book's
+   * reports, newest first, the count its chart shows, and the book's numbers
+   * now, when it shows those.
+   */
+  reportTab: { path: string | null; report: SavedReport | null; reports: ReportEntry[]; metric: string | null; now: ReportNumbers | null; loading: boolean };
+  /**
    * Review comments (beside the text, in .foreword/review.json), and the one
    * being written in the editor (a passage of the open file).
    */
@@ -683,6 +696,7 @@ const initialState: StudioState = {
   code: initialCode,
   todos: [],
   todoTab: { scope: 'chapter', chapter: null, selected: null, done: [] },
+  reportTab: { path: null, report: null, reports: [], metric: null, now: null, loading: false },
   review: { comments: [], draft: null, busy: [] },
   previewFile: null,
   previewScope: 'book',
@@ -1211,6 +1225,7 @@ export class Studio {
     'show-tasks': () => this.showTasks(),
     'show-git': () => this.revealSidebar('git'),
     'show-todo-tab': () => this.openTodoTab(),
+    'show-reports': () => void this.openReport(),
     'show-in-preview': () => this.syncPreviewToCursor(),
     'show-spelling': () => this.revealSidebar('spelling'),
     'zoom-in': () => this.zoom('in', 'menu'),
@@ -1308,6 +1323,10 @@ export class Studio {
       if (e.key === USUAL_SETUP_KEY || e.key === MODE_PINS_KEY) this.setAgent({ setups: this.readSetups() });
       if (e.key === RECENT_KEY) this.store.set({ recent: readJson<string[]>(RECENT_KEY) ?? [] });
     });
+    // When the author last typed in the book (an editor), so a report that's ready doesn't take the tab from under them.
+    document.addEventListener('keydown', (e) => {
+      if (e.target instanceof Element && e.target.closest('.monaco-editor')) this.typedAt = Date.now();
+    }, true);
     window.addEventListener('focus', () => {
       void this.loadConfig();
       // Commits made in a terminal or another app while this window was in the background.
@@ -2705,6 +2724,169 @@ export class Studio {
     if (this.state.todoTab.done.length) this.store.set((s) => ({ todoTab: { ...s.todoTab, done: [] } }));
   }
 
+  // ---- Reports (Report mode, reports.ts) -------------------------------------------------
+
+  /** What each chapter holds now, counted from its files (open ones as they are); null without a main file that includes chapters. */
+  async bookProfile(): Promise<BookProfile | null> {
+    const entry = this.state.workspace?.entry;
+    const book = await this.bookTexts();
+    if (!book || !entry || !book.chapters.length) return null;
+    const names = this.state.names;
+    return profileBook(book.main, entry, book.chapters.map((path) => ({ path, numbered: chapterNumber(path, names) !== null })), book.read, this.typstRoot());
+  }
+
+  /** The book's reports, newest first. */
+  private async loadReports(): Promise<ReportEntry[]> {
+    const paths = (this.state.workspace?.files ?? []).filter(isReportFile);
+    const entries = await Promise.all(paths.map(async (path) => reportEntry(path, (await this.currentText(path).catch(() => null)) ?? '')));
+    return entries.sort((a, b) => b.written.localeCompare(a.written) || b.path.localeCompare(a.path));
+  }
+
+  /**
+   * The report tab, in front: the report in `path`, or (undefined) the latest;
+   * with none (null, or none yet), the book by the numbers as it is now, and
+   * ways to ask for a report.
+   */
+  async openReport(path?: string | null) {
+    if (!this.state.workspace) return;
+    this.store.set((s) => ({ reportTab: { ...s.reportTab, loading: true } }));
+    this.openViewTab(REPORT_TAB);
+    const reports = await this.loadReports();
+    const want = path === undefined ? (reports[0]?.path ?? null) : path;
+    let report: SavedReport | null = null;
+    if (want) {
+      const text = await this.currentText(want).catch(() => null);
+      if (text == null) this.toast(`Couldn't read ${want}.`, 'error');
+      else report = parseReportFile(want, text);
+    }
+    const now = report ? null : await this.bookProfile().then((p) => (p ? reportNumbers(p, 'book') : null), () => null);
+    this.store.set((s) => ({
+      reportTab: { ...s.reportTab, path: report ? want : null, report, reports, now, loading: false, metric: s.reportTab.path === (report ? want : null) ? s.reportTab.metric : null },
+    }));
+  }
+
+  /** The count the report tab's chart shows. */
+  setReportMetric(metric: string) {
+    this.store.set((s) => ({ reportTab: { ...s.reportTab, metric } }));
+  }
+
+  /** Replies whose reports are being saved, so the reply's end and its card's Open the Report save it once. */
+  private savingReports = new Map<string, Promise<string | null>>();
+
+  /**
+   * A reply's report, saved in the book's folder (.foreword/reports) with the
+   * book's numbers as they are now: its file, once; null if the reply has no
+   * whole report or it couldn't be written.
+   */
+  saveReport(itemId: string): Promise<string | null> {
+    const item = this.state.agent.items.find((i) => i.id === itemId);
+    if (item?.kind !== 'assistant') return Promise.resolve(null);
+    if (item.report) return Promise.resolve(item.report);
+    const pending = this.savingReports.get(itemId);
+    if (pending) return pending;
+    const run = (async () => {
+      const draft = reportOf(item.text);
+      if (!draft || draft.writing) return null;
+      const items = this.state.agent.items;
+      const asked = items
+        .slice(0, items.indexOf(item))
+        .reverse()
+        .find((i): i is Extract<ChatItem, { kind: 'user' }> => i.kind === 'user');
+      const title = draft.title || messageLine(asked?.text ?? '') || 'Report';
+      const now = new Date();
+      const profile = await this.bookProfile().catch(() => null);
+      const by = asked?.by ? [ASSISTANT_NAMES[asked.by.assistant], asked.by.model].filter(Boolean).join(' · ') : '';
+      const { writing: _writing, ...written } = draft;
+      const path = reportPath(title, now, this.state.workspace?.files ?? []);
+      const report: SavedReport = { ...written, title, path, written: writtenStamp(now), by, numbers: profile ? reportNumbers(profile, draft.about) : null };
+      try {
+        await ipc.fsMkdir(REPORTS_DIR).catch(() => {});
+        await ipc.fsWrite(path, reportMarkdown(report), null);
+      } catch (e) {
+        this.toast(`Couldn't save the report: ${errorMessage(e)}`, 'error');
+        return null;
+      }
+      this.updateItem(itemId, (it) => (it.kind === 'assistant' ? { ...it, report: path } : it));
+      await this.refreshFiles();
+      return path;
+    })().finally(() => this.savingReports.delete(itemId));
+    this.savingReports.set(itemId, run);
+    return run;
+  }
+
+  /** When the author last pressed a key in an editor (ms). */
+  private typedAt = 0;
+
+  /**
+   * A report's reply has ended: it's saved, and shown in its tab, unless the
+   * author has been typing in the book in the last few seconds (then a toast
+   * offers it, rather than taking the editor from under them).
+   */
+  private async reportEnded(itemId: string) {
+    const path = await this.saveReport(itemId);
+    if (!path) return;
+    const typing = Date.now() - this.typedAt < 15_000 && this.state.viewTab !== REPORT_TAB;
+    if (typing) this.toast('The report is ready.', 'info', [{ label: 'Open the Report', run: () => void this.openReport(path) }]);
+    else await this.openReport(path);
+  }
+
+  /** "Open the Report" on a reply's card: saved first, if it isn't yet. */
+  async openReplyReport(itemId: string) {
+    const path = await this.saveReport(itemId);
+    if (path) await this.openReport(path);
+  }
+
+  /** A report asked for from the report tab: sent in Report mode. */
+  async askReport(question: string) {
+    this.events.emit('show-agent-pane');
+    await this.sendIn('report', question);
+  }
+
+  /** Run Again: the report's question once more, in Report mode, as the book is now. */
+  async runReportAgain() {
+    const r = this.state.reportTab.report;
+    if (r) await this.askReport(againMessage(r.title));
+  }
+
+  /** A place a report names (`chapters/one.typ:42`), in the book as it is now; null if there's no such file. */
+  private reportPlace(place: string): SourceRef | null {
+    const ws = this.state.workspace;
+    return ws ? refNamed(bookFiles(ws.files, ws.root), place) : null;
+  }
+
+  /** A place a report names, opened in the editor. */
+  async openReportPlace(place: string) {
+    const ref = this.reportPlace(place);
+    if (ref) await this.openRef(ref);
+    else this.toast(`There's no ${place.replace(/:.*$/, '')} in the book now.`, 'error');
+  }
+
+  /**
+   * A finding's step: a TODO left at its first place, or a message in the
+   * mode it names (Discuss, when it names none), with the finding in it.
+   */
+  async reportStep(finding: Finding, next: ReportNext | null) {
+    const r = this.state.reportTab.report;
+    if (!r) return;
+    if (next?.to === 'todo') return this.findingTodo(finding, next.text);
+    this.events.emit('show-agent-pane');
+    await this.sendIn(next?.to ?? 'discuss', findingMessage(r, finding, next));
+  }
+
+  /** A TODO for a finding, on the line before its first place (undoable in the editor). */
+  async findingTodo(finding: Finding, text = finding.title) {
+    const ref = finding.at.map((p) => this.reportPlace(p.place)).find((x) => x?.line);
+    if (!ref?.line) return this.toast('This finding names no line in the book to leave a TODO at.', 'error');
+    const line = ref.line;
+    try {
+      if (!(await this.editFile(ref.path, (t) => withTodoAt(t, line, text)))) return this.toast(`${ref.path} has no line ${line} now.`, 'error');
+    } catch (e) {
+      return this.toast(`Couldn't update ${ref.path}: ${errorMessage(e)}`, 'error');
+    }
+    await this.scanTodos();
+    this.toast(`Left a TODO in ${fileName(ref.path, this.state.names)}, line ${line}.`, 'info', [{ label: 'Show It', run: () => void this.openAt(ref.path, line) }]);
+  }
+
   /**
    * The book's chapters for the To do tab, in order, each with its files (the
    * chapter, then what it includes), and the one being written in. Without a
@@ -3764,7 +3946,7 @@ export class Studio {
     this.setAgent({ files: [] });
     this.code.reset();
     this.todoPassage = null;
-    this.store.set({ todos: [], todoTab: { scope: 'chapter', chapter: null, selected: null, done: [] }, review: { comments: [], draft: null, busy: [] }, previewFile: null, previewChapter: null, bookPages: null, compile: { status: 'idle' }, snippetBook: null });
+    this.store.set({ todos: [], todoTab: { scope: 'chapter', chapter: null, selected: null, done: [] }, reportTab: { path: null, report: null, reports: [], metric: null, now: null, loading: false }, review: { comments: [], draft: null, busy: [] }, previewFile: null, previewChapter: null, bookPages: null, compile: { status: 'idle' }, snippetBook: null });
     await this.history.stop();
     this.git.reset();
     this.unsubscribeAgent?.();
@@ -7096,6 +7278,7 @@ export class Studio {
     const offer = item.modeSuggestion ? {} : this.modeSuggestionIn(item.text);
     if (Object.keys(taskCheck).length || Object.keys(offer).length) this.updateItem(id, (it) => (it.kind === 'assistant' ? { ...it, ...taskCheck, ...offer } : it));
     if (item.options) this.placeOptions(id, item.text);
+    else if (!item.report && hasReport(item.text)) void this.reportEnded(id);
   }
 
   /** Replies being placed (placeOptions), so a pick waits for where it goes. */
@@ -7428,6 +7611,7 @@ export class Studio {
       case 'review':
       case 'options':
       case 'figures':
+      case 'report':
         await this.setMode(cmd.name);
         // "/write make it shorter": that, sent in Write (back in the box if it can't go).
         if (cmd.arg && this.state.agent.mode === cmd.name && !(await this.send(cmd.arg))) this.fillComposer(cmd.arg);
@@ -8740,6 +8924,7 @@ export class Studio {
               .map((d): BookProblem => ({ path, line: d.range.start.line + 1, column: d.range.start.character + 1, severity: d.severity === 1 ? 'error' : 'warning', message: d.message })),
           )
           .sort((a, b) => a.path.localeCompare(b.path) || a.line - b.line || a.column - b.column),
+      profile: () => this.bookProfile(),
       comments: async () => {
         const rows: CommentRow[] = [];
         for (const c of this.state.review.comments) {

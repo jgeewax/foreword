@@ -15,7 +15,7 @@ describe('modeConfig', () => {
   });
 
   it('Auto first, Ask after Write, Review after Discuss; ⇧Tab goes round', () => {
-    expect(AGENT_MODES).toEqual(['write', 'ask', 'chat', 'discuss', 'review', 'options', 'figures']);
+    expect(AGENT_MODES).toEqual(['write', 'ask', 'chat', 'discuss', 'review', 'options', 'figures', 'report']);
     expect(CHAT_MODES).toEqual(['auto', ...AGENT_MODES]);
     expect(nextMode('auto')).toBe('write');
     expect(nextMode('write')).toBe('ask');
@@ -23,7 +23,8 @@ describe('modeConfig', () => {
     expect(nextMode('chat')).toBe('discuss');
     expect(nextMode('discuss')).toBe('review');
     expect(nextMode('review')).toBe('options');
-    expect(nextMode('figures')).toBe('auto');
+    expect(nextMode('figures')).toBe('report');
+    expect(nextMode('report')).toBe('auto');
     expect(chatModeNamed(' Auto ')).toBe('auto');
     expect(chatModeNamed('plan')).toBe('discuss');
     expect(menuEntry('auto').label).toBe('Auto');
@@ -74,7 +75,7 @@ describe('modeConfig', () => {
     const s = { mode: 'discuss', from: 'write', there: 'Weigh Sam against Ada with you.', here: 'Go with Sam and rewrite chapter 1.' } as const;
     expect(modeChoiceMessage(s, true)).toBe('Go on in Discuss mode, as you offered: “Weigh Sam against Ada with you.”');
     expect(modeChoiceMessage(s, false)).toBe('Stay in Write mode, as you offered: “Go with Sam and rewrite chapter 1.”');
-    expect(AGENT_MODES.map((m) => modeConfig(m).go)).toEqual(['Write it', 'Just answer', 'Just talk', 'Talk it through', 'Review it', 'Show versions', 'Draw it']);
+    expect(AGENT_MODES.map((m) => modeConfig(m).go)).toEqual(['Write it', 'Just answer', 'Just talk', 'Talk it through', 'Review it', 'Show versions', 'Draw it', 'Write a report']);
   });
 
   it('reads a reply’s offer of another mode, and leaves it out of the reply shown', () => {
@@ -143,9 +144,9 @@ describe('modeConfig', () => {
     expect(answer?.changes).toEqual([expect.objectContaining({ at: 'chapters/02-spaces.typ:152', replace: '', complete: true })]);
   });
 
-  it('Write, Ask, Chat, Discuss and Review send a reminder with each message, and the chat knows where it starts', () => {
-    expect(AGENT_MODES.filter((m) => modeConfig(m).reminder)).toEqual(['write', 'ask', 'chat', 'discuss', 'review']);
-    for (const m of ['write', 'ask', 'chat', 'discuss', 'review'] as const) expect(modeConfig(m).reminder?.startsWith(REMINDER_START)).toBe(true);
+  it('Write, Ask, Chat, Discuss, Review and Report send a reminder with each message, and the chat knows where it starts', () => {
+    expect(AGENT_MODES.filter((m) => modeConfig(m).reminder)).toEqual(['write', 'ask', 'chat', 'discuss', 'review', 'report']);
+    for (const m of ['write', 'ask', 'chat', 'discuss', 'review', 'report'] as const) expect(modeConfig(m).reminder?.startsWith(REMINDER_START)).toBe(true);
     expect(modeConfig('write').reminder).toMatch(/a request for a change, "can you…" and "could you…" too, is made in the files now; a question about what you think of the text is answered, with nothing changed/);
   });
 });

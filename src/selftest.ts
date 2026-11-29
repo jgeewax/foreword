@@ -3928,6 +3928,211 @@ async function actionModeChecks(chapter: string) {
   return out;
 }
 
+/**
+ * Report mode (no model unless `live`): Foreword's own counts of the book, a
+ * Report reply made up with places in the book, saved in .foreword/reports
+ * and shown in its tab (verdict, findings, the numbers chart and table), its
+ * steps (a TODO at its place, Figures, Discuss, Run again, caught rather than
+ * sent), the chat's card, and the tab with no report. With `live`, a real
+ * turn in Report mode on the whole book. Writes the book: scratch copy only.
+ */
+async function reportChecks(live: boolean) {
+  const out: Record<string, unknown> = {};
+  const s = studio as any;
+  const SID = 'selftest-report';
+  const files = () => studio.state.workspace?.files ?? [];
+  const ch = (stem: string) => files().find((f) => f.includes(`/${stem}`) && f.endsWith('.typ')) ?? stem;
+  const ch18 = ch('ch18_');
+  const ch01 = ch('ch01_');
+  const ch22 = ch('ch22_');
+  // Cards that fade in stay invisible in a window behind others: no animations while it's photographed.
+  const still = document.createElement('style');
+  still.textContent = '*{animation:none!important;transition:none!important}';
+  document.head.append(still);
+  const t0 = performance.now();
+  const profile = await studio.bookProfile();
+  out.profile = {
+    ms: Math.round(performance.now() - t0),
+    chapters: profile?.chapters.length,
+    all: profile?.all.length,
+    parts: profile?.parts,
+    elements: profile?.elements,
+    ch18: profile?.chapters.find((c) => c.path === ch18) && (({ title, number, part, words, sections, code, figures, elements }) => ({ title, number, part, words, sections, code, figures, elements }))(profile.chapters.find((c) => c.path === ch18)!),
+    tool: (await handleMcp(JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'book_profile', arguments: { chapters: '18', headings: true } } }), studio.toolsHost).then((r) => JSON.parse(r!).result.content[0].text.slice(0, 600)).catch((e) => errorMessage(e))),
+  };
+  const ch18Before = (await ipc.fsRead(ch18)).text;
+  const saved = { mode: studio.state.agent.mode, auto: studio.state.agent.auto, sessionId: studio.state.agent.sessionId, items: studio.state.agent.items, running: studio.state.agent.running };
+  const sendIn = s.sendIn;
+  const sent: { mode: string; text: string }[] = [];
+  s.sendIn = async (mode: string, text: string) => {
+    sent.push({ mode, text });
+    return true;
+  };
+  const REPLY = [
+    'I counted every chapter with book_profile and read chapters 1, 18 and 22.',
+    '',
+    '```report',
+    'title: How consistent are my chapters?',
+    'about: book',
+    'verdict: The frame is consistent. What goes inside it drifts.',
+    'summary: Every chapter opens with its goals and closes on exercises, but pictures give way to code from Part 4 on.',
+    '',
+    'working: Every chapter keeps the same frame',
+    'why: All 25 open with #chaptergoals and close on 7 to 13 exercises (book_profile).',
+    `at: ${ch01}:5 | Chapter 1's goals`,
+    `at: ${ch22}:6 | The same in chapter 22`,
+    '',
+    'not: Chapter 18 talks about a plot it never shows',
+    'why: "The scree plot" describes a picture, but the chapter has no figure at all.',
+    `at: ${ch18}:319 | "The scree plot", with no plot`,
+    'next: Draw the scree plot in chapter 18 | figures',
+    '',
+    'not: Pictures give way to code',
+    'why: Part 1 averages 6.8 figures a chapter and Part 5 2.5, while its code blocks go from 11 to 32.',
+    '',
+    'change: Give chapter 18 the pictures it describes',
+    'why: It is the only chapter with no figure.',
+    `at: ${ch18}:319`,
+    'next: Should chapter 18 have its plots, or lose the words? | discuss',
+    '',
+    'read: Counted all 25 chapters; read chapters 1, 18 and 22 whole.',
+    '```',
+  ].join('\n');
+  try {
+    studio.store.set((st) => ({
+      agent: { ...st.agent, sessionId: SID, running: true, mode: 'report', auto: false, items: [{ kind: 'user', id: 'u1', text: 'How consistent are my chapters?', attachments: [], at: Date.now() - 60000, mode: 'report', by: { assistant: 'claude', model: 'Sonnet 4.6', effort: null } }], attachments: [], queued: [] },
+    }));
+    await sleep(400);
+    out.writing = { card: document.querySelector('.report-card')?.textContent };
+    s.onAgentEvent({ type: 'text-ended', sessionId: SID, messageId: 'm1', ordinal: 0, text: REPLY });
+    studio.store.set((st) => ({ agent: { ...st.agent, running: false } }));
+    const toasts: string[] = [];
+    const offToast = studio.store.subscribe(() => {
+      const t = studio.state.toast;
+      if (t && !toasts.includes(t.text)) toasts.push(t.text);
+    });
+    await waitFor(() => (studio.state.agent.items.find((i) => i.id === 'm1:0') as any)?.report, 10000, 'report saved').catch(() => null);
+    out.afterReply = { saved: (studio.state.agent.items.find((i) => i.id === 'm1:0') as any)?.report ?? null, viewTab: studio.state.viewTab, files: files().filter((f) => f.startsWith('.foreword/reports')) };
+    await waitFor(() => studio.state.viewTab === 'view:report' && studio.state.reportTab.report, 10000, 'report tab').finally(() => {
+      offToast();
+      out.toasts = toasts;
+    });
+    await sleep(600);
+    const path = studio.state.reportTab.path!;
+    const text = (await ipc.fsRead(path)).text;
+    out.saved = {
+      path,
+      inFiles: files().includes(path),
+      item: (studio.state.agent.items.find((i) => i.id === 'm1:0') as any)?.report,
+      head: text.split('\n').slice(0, 9),
+      numbersRows: (text.match(/^\| \d+ \| /gm) ?? []).length,
+    };
+    const q = (sel: string) => [...document.querySelectorAll(sel)].map((e) => e.textContent?.trim());
+    out.tab = {
+      name: q('.tabs .tab.active .tab-name'),
+      title: q('.report-doc h1'),
+      verdict: q('.report-verdict'),
+      sections: q('.report-section h2'),
+      findings: q('.finding-title'),
+      places: q('.finding-place'),
+      steps: q('.finding-step'),
+      bars: document.querySelectorAll('.report-bar').length,
+      parts: q('.report-part-name'),
+      metrics: q('.report-metric'),
+      readout: q('.report-readout'),
+    };
+    out.card = { title: q('.report-card-title'), found: q('.report-card-found'), open: q('.report-open'), file: q('.report-card-file') };
+    out.snapshot = await snap('report-tab');
+    const scroller = document.querySelector<HTMLElement>('.report-scroll');
+    const numbers = document.querySelector<HTMLElement>('.report-numbers');
+    if (scroller && numbers) scroller.scrollTop = numbers.offsetTop - 20;
+    // The figures, per chapter: chapter 18's bar is empty.
+    [...document.querySelectorAll<HTMLButtonElement>('.report-metric')].find((b) => b.textContent === 'Figures')?.click();
+    await sleep(400);
+    const bars = [...document.querySelectorAll<HTMLElement>('.report-bar-fill')].map((e) => e.style.height);
+    out.figures = { metric: studio.state.reportTab.metric, ch18: bars[17], caption: q('.report-chart-caption') };
+    document.querySelectorAll<HTMLElement>('.report-bar')[17]?.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
+    document.querySelectorAll<HTMLElement>('.report-bar')[17]?.dispatchEvent(new MouseEvent('mouseenter', { bubbles: false }));
+    await sleep(300);
+    out.figures = { ...(out.figures as object), readout: q('.report-readout') };
+    out.snapshotNumbers = await snap('report-numbers');
+    [...document.querySelectorAll<HTMLButtonElement>('.report-numbers .kind-switch button')].find((b) => b.textContent === 'Table')?.click();
+    await sleep(300);
+    out.table = { rows: document.querySelectorAll('.report-table tbody tr').length, head: q('.report-table thead th').slice(0, 6), median: q('.report-median-row th') };
+    out.snapshotTable = await snap('report-table');
+    [...document.querySelectorAll<HTMLButtonElement>('.report-numbers .kind-switch button')].find((b) => b.textContent === 'Chart')?.click();
+
+    // The steps: a TODO at the place, Figures and Discuss with the finding, Run again.
+    const step = (words: string) => [...document.querySelectorAll<HTMLButtonElement>('.finding-step')].find((b) => b.textContent?.includes(words));
+    step('Add as TODO')?.click();
+    let after: string[] = [];
+    for (let i = 0; i < 25; i++) {
+      await sleep(200);
+      const now = studio.docs?.get(ch18)?.model.getValue() ?? (await ipc.fsRead(ch18)).text;
+      after = now.split('\n');
+      if (now !== ch18Before) break;
+    }
+    out.todo = { line319: after[318], line320: after[319] };
+    step('Draw the scree plot')?.click();
+    await sleep(200);
+    step('Should chapter 18')?.click();
+    await sleep(200);
+    (document.querySelector('.report-again') as HTMLButtonElement | null)?.click();
+    await sleep(200);
+    out.sent = sent.map((x) => ({ mode: x.mode, text: x.text.slice(0, 220) }));
+    // A place opens its file at its line.
+    [...document.querySelectorAll<HTMLButtonElement>('.finding-place')].find((b) => b.textContent?.includes('319'))?.click();
+    await sleep(600);
+    out.place = { active: studio.state.active, line: studio.editor?.getPosition()?.lineNumber, viewTab: studio.state.viewTab };
+
+    // The tab with no report: the book by the numbers now, and questions to ask.
+    await studio.openReport(null);
+    await waitFor(() => document.querySelector('.report-none'), 5000, 'no report').catch(() => null);
+    await sleep(400);
+    out.none = { title: q('.report-doc h1'), starters: q('.report-starter'), bars: document.querySelectorAll('.report-bar').length, pick: q('.report-tab-pick-name') };
+    out.snapshotNone = await snap('report-none');
+    // In the dark.
+    await studio.openReport(path);
+    await sleep(500);
+    await setAppTheme('dark');
+    await sleep(500);
+    out.snapshotDark = await snap('report-tab-dark');
+    await setAppTheme(null);
+    await sleep(300);
+  } finally {
+    s.sendIn = sendIn;
+    still.remove();
+    if (studio.docs?.get(ch18)) studio.docs.get(ch18)!.model.setValue(ch18Before);
+    await ipc.fsWrite(ch18, ch18Before, await ipc.fsHash(ch18));
+    if (studio.docs?.get(ch18)) await studio.docs.reload(ch18);
+    studio.store.set((st) => ({ agent: { ...st.agent, ...saved } }));
+  }
+
+  if (live) {
+    await waitFor(() => studio.state.agent.status === 'ready' && studio.state.agent.model, 60000, 'agent');
+    studio.newSession();
+    await studio.setMode('report');
+    const started = Date.now();
+    await studio.send('How consistent are my chapters? Do they use similar numbers of code blocks and figures, and do they have a similar structure?');
+    await sleep(1000);
+    await waitFor(() => !studio.state.agent.running, 900000, 'live report').catch(() => {});
+    await sleep(1500);
+    const items = studio.state.agent.items;
+    const reply = [...items].reverse().find((i) => i.kind === 'assistant' && /```report/.test((i as any).text)) as any;
+    out.live = {
+      seconds: Math.round((Date.now() - started) / 1000),
+      model: studio.state.agent.model,
+      tools: items.filter((i) => i.kind === 'tool').map((i) => `${(i as any).name} ${(i as any).summary} → ${(i as any).status}`),
+      saved: reply?.report ?? null,
+      tab: studio.state.viewTab,
+      report: studio.state.reportTab.report && (({ title, verdict, findings, read, about }) => ({ title, verdict, about, read, findings: findings.map((f) => `${f.kind}: ${f.title} [${f.at.map((p) => p.place).join(', ')}] → ${f.next.map((n) => `${n.text} (${n.to})`).join('; ')}`) }))(studio.state.reportTab.report),
+      text: reply ? null : ((items.filter((i) => i.kind === 'assistant').pop() as any)?.text ?? '').slice(0, 1500),
+    };
+    out.snapshotLive = await snap('report-live');
+  }
+  return out;
+}
+
 async function snap(name: string, target: 'main' | 'preview' = 'main') {
   try {
     return await ipc.previewSnapshot(name, target);
@@ -13039,6 +13244,10 @@ export async function runSelftest(launch: LaunchOptions) {
     if (launch.selftestEdits && want('todotab')) {
       log('todotab');
       result.todotab = await todoTabChecks();
+    }
+    if (launch.selftestEdits && want('report')) {
+      log('report');
+      result.report = await reportChecks(!!launch.selftestAgent && want('reportlive'));
     }
     if (want('selection')) {
       log('selection');

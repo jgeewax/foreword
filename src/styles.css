@@ -14,6 +14,8 @@
   --milestone: #b7791f;
   /* Review mode's rose: its button, its chip, and its selection bar tab. */
   --review: #c2456e;
+  /* Report mode's indigo: its chip, its card and the report tab. */
+  --report: #4a55a2;
   --warn-bg: #fff4d6;
   --add: #e6f6ea;
   --del: #fdeaea;
@@ -54,6 +56,7 @@
     --warn: #e0a040;
     --milestone: #e0b050;
     --review: #e2759a;
+    --report: #8e98e8;
     --warn-bg: #3d3420;
     --add: #1d3324;
     --del: #3c2224;
@@ -1407,7 +1410,7 @@ button.link.quiet { color: var(--muted); }
 .mode-trigger { --mode: var(--accent); display: inline-flex; align-items: center; gap: 3px; height: 24px; padding: 0 8px 0 5px; font-size: 11.5px; font-weight: 600; border: none; border-radius: 6px; color: var(--mode); background: color-mix(in srgb, var(--mode) 13%, transparent); }
 .mode-trigger:hover:not(:disabled) { background: color-mix(in srgb, var(--mode) 22%, transparent); }
 /* Each mode's colour: its button under the message box, the assistant's offer of it, and your pick of it (Trace.tsx). */
-:is(.mode-tag, .mode-way, .mode-choice-record, .user-action, .answer-next-q, .drop-zone) { --mode: var(--accent); }
+:is(.mode-tag, .mode-way, .mode-choice-record, .user-action, .answer-next-q, .drop-zone, .finding-step, .report-starter, .report-open) { --mode: var(--accent); }
 /* Auto with nothing typed yet: no mode's colour. Typing, it's the colour of the mode it would pick. */
 .mode-trigger.mode-auto { --mode: var(--muted); }
 .auto-pick-icon { display: none; width: 14px; text-align: center; }
@@ -1415,12 +1418,13 @@ button.link.quiet { color: var(--muted); }
 .composer-controls:is([data-fit="3"], [data-fit="4"]) .auto-pick-icon { display: inline; }
 /* Your message, typed in Auto: the mode it went in. */
 .mode-tag { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 4px; font-size: 10.5px; font-weight: 600; line-height: 16px; color: var(--mode); background: color-mix(in srgb, var(--mode) 13%, transparent); vertical-align: 1px; }
-:is(.mode-trigger, .mode-tag, .mode-way, .mode-choice-record, .user-action, .answer-next-q, .drop-zone).mode-ask { --mode: #1f8fa5; }
-:is(.mode-trigger, .mode-tag, .mode-way, .mode-choice-record, .user-action, .answer-next-q, .drop-zone).mode-chat { --mode: #5e7d98; }
-:is(.mode-trigger, .mode-tag, .mode-way, .mode-choice-record, .user-action, .answer-next-q, .drop-zone).mode-discuss { --mode: var(--milestone); }
-:is(.mode-trigger, .mode-tag, .mode-way, .mode-choice-record, .user-action, .answer-next-q, .drop-zone).mode-review { --mode: var(--review); }
-:is(.mode-trigger, .mode-tag, .mode-way, .mode-choice-record, .user-action, .answer-next-q, .drop-zone).mode-options { --mode: var(--good); }
-:is(.mode-trigger, .mode-tag, .mode-way, .mode-choice-record, .user-action, .answer-next-q, .drop-zone).mode-figures { --mode: #a35bd6; }
+:is(.mode-trigger, .mode-tag, .mode-way, .mode-choice-record, .user-action, .answer-next-q, .drop-zone, .finding-step, .report-starter, .report-open).mode-ask { --mode: #1f8fa5; }
+:is(.mode-trigger, .mode-tag, .mode-way, .mode-choice-record, .user-action, .answer-next-q, .drop-zone, .finding-step, .report-starter, .report-open).mode-chat { --mode: #5e7d98; }
+:is(.mode-trigger, .mode-tag, .mode-way, .mode-choice-record, .user-action, .answer-next-q, .drop-zone, .finding-step, .report-starter, .report-open).mode-discuss { --mode: var(--milestone); }
+:is(.mode-trigger, .mode-tag, .mode-way, .mode-choice-record, .user-action, .answer-next-q, .drop-zone, .finding-step, .report-starter, .report-open).mode-review { --mode: var(--review); }
+:is(.mode-trigger, .mode-tag, .mode-way, .mode-choice-record, .user-action, .answer-next-q, .drop-zone, .finding-step, .report-starter, .report-open).mode-options { --mode: var(--good); }
+:is(.mode-trigger, .mode-tag, .mode-way, .mode-choice-record, .user-action, .answer-next-q, .drop-zone, .finding-step, .report-starter, .report-open).mode-figures { --mode: #a35bd6; }
+:is(.mode-trigger, .mode-tag, .mode-way, .mode-choice-record, .user-action, .answer-next-q, .drop-zone, .finding-step, .report-starter, .report-open).mode-report { --mode: var(--report); }
 .mode-icon { width: 14px; text-align: center; }
 .mode-popover { position: absolute; left: 8px; right: 8px; bottom: calc(100% + 4px); z-index: 50; display: flex; flex-direction: column; padding-top: 4px; background: var(--bg); border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 8px 28px rgba(0, 0, 0, 0.25); }
 .mode-option { display: flex; align-items: flex-start; gap: 8px; text-align: left; border: none; border-radius: 0; background: transparent; padding: 6px 10px; white-space: normal; height: auto; }
@@ -2756,3 +2760,105 @@ button.answer-make, button.answer-make-all { height: 26px; padding: 0 12px; bord
 .chart-key { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 11px; color: var(--muted); }
 .chart-key-mark { display: inline-block; width: 14px; height: 0; margin-right: 5px; border-top: 1px dashed currentColor; vertical-align: 3px; }
 .chart-pending { margin: 4px 0 10px; font-size: 12px; }
+
+/* ---- The report tab (ReportTab.tsx): a report from Report mode, or the book by the numbers ---- */
+.report-tab { --serif: ui-serif, "New York", "Iowan Old Style", Georgia, serif; --mono: "SF Mono", Menlo, monospace; flex: 1; min-height: 0; display: flex; flex-direction: column; background: var(--bg); }
+.report-tab-head { flex: none; display: flex; align-items: center; gap: 10px; min-height: 42px; padding: 6px 12px 6px 14px; border-bottom: 1px solid var(--border); }
+.report-tab-pick { display: inline-flex; align-items: center; gap: 7px; min-width: 0; max-width: 560px; height: 26px; padding: 0 8px 0 9px; background: var(--bg); font-weight: 600; }
+.report-tab-pick > .icon-svg:first-child { flex: none; color: var(--report); }
+.report-tab-pick-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.report-tab-count { font-size: 11px; font-weight: 400; color: var(--muted); font-variant-numeric: tabular-nums; }
+.report-again { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px; color: var(--report); border-color: color-mix(in srgb, var(--report) 45%, var(--border)); font-weight: 600; }
+.report-again:hover { background: color-mix(in srgb, var(--report) 9%, var(--bg)); }
+.report-scroll { flex: 1; min-height: 0; overflow-y: auto; }
+.report-doc { max-width: 880px; margin: 0 auto; padding: 26px 32px 64px; }
+.report-kicker { display: flex; align-items: center; gap: 6px; font-size: 11.5px; font-weight: 600; color: var(--report); }
+.report-glyph { font-size: 13px; }
+.report-title h1 { margin: 6px 0 4px; font: 600 26px/1.25 var(--serif); letter-spacing: -0.01em; }
+.report-about { color: var(--muted); font-size: 12.5px; }
+.report-verdict { margin: 18px 0 10px; padding: 12px 16px; border-left: 3px solid var(--report); border-radius: 0 8px 8px 0; background: color-mix(in srgb, var(--report) 7%, var(--bg)); font: 500 18px/1.4 var(--serif); }
+.report-summary { font: 15px/1.55 var(--serif); }
+.report-summary p { margin: 0 0 8px; }
+.report-section { margin-top: 28px; }
+.report-section h2 { display: flex; align-items: baseline; gap: 8px; margin: 0 0 10px; font-size: 13px; font-weight: 700; }
+.report-section-count { color: var(--muted); font-size: 12px; font-weight: 500; }
+.report-findings { display: flex; flex-direction: column; gap: 10px; }
+.finding { --tone: var(--muted); padding: 12px 14px 12px 16px; border: 1px solid var(--border); border-left: 3px solid var(--tone); border-radius: 8px; }
+.finding.kind-working { --tone: var(--good); }
+.finding.kind-not { --tone: var(--warn); }
+.finding.kind-change { --tone: var(--report); }
+.finding-title { display: flex; align-items: baseline; gap: 8px; font: 600 16px/1.35 var(--serif); }
+.finding-rank { flex: none; display: inline-grid; place-items: center; width: 19px; height: 19px; border-radius: 50%; background: var(--report); color: var(--bg); font: 700 11px/1 -apple-system, BlinkMacSystemFont, sans-serif; transform: translateY(-1px); }
+.finding-why { margin-top: 6px; font: 14px/1.5 var(--serif); }
+.finding-why p { margin: 0 0 6px; }
+.finding-why p:last-child { margin-bottom: 0; }
+.finding-places { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 9px; }
+.finding-place { display: inline-flex; align-items: baseline; gap: 6px; max-width: 100%; height: auto; padding: 3px 8px; border-radius: 6px; background: var(--bg-2); font-size: 12px; white-space: normal; text-align: left; }
+.finding-place:hover { border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); }
+.finding-place code { font: 11px var(--mono); color: var(--accent); }
+.finding-place-label { color: var(--muted); }
+.finding-steps { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+:is(.finding-step, .report-starter) { --mode: var(--accent); display: inline-flex; align-items: center; gap: 7px; height: auto; min-height: 26px; padding: 3px 11px; border-radius: 13px; color: var(--mode); border-color: color-mix(in srgb, var(--mode) 40%, var(--border)); background: color-mix(in srgb, var(--mode) 6%, var(--bg)); font-size: 12px; font-weight: 600; white-space: normal; text-align: left; }
+:is(.finding-step, .report-starter):hover:not(:disabled) { background: color-mix(in srgb, var(--mode) 13%, var(--bg)); }
+.finding-step.mode-todo { --mode: color-mix(in srgb, var(--fg) 62%, var(--bg)); }
+.finding-step .mode-glyph, .report-starter .mode-glyph { width: 13px; text-align: center; }
+.report-quiet { color: var(--muted); font-size: 12px; }
+.report-quiet code, .report-intro code { font: 11.5px var(--mono); }
+.report-intro { max-width: 660px; font: 14px/1.55 var(--serif); }
+.report-starters { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin-top: 14px; }
+.report-starter { min-height: 28px; padding: 4px 12px; border-radius: 14px; font-size: 12.5px; --mode: var(--report); }
+/* By the numbers. */
+.report-compare { width: 100%; margin: 6px 0 16px; border-collapse: collapse; font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.report-compare th, .report-compare td { padding: 5px 10px; border-bottom: 1px solid var(--bg-3); text-align: right; }
+.report-compare thead th { font-weight: 600; vertical-align: bottom; }
+.report-compare tbody th { text-align: left; font-weight: 600; }
+.report-compare tbody tr:hover { background: var(--bg-2); }
+.report-compare tr.shown { background: color-mix(in srgb, var(--report) 8%, var(--bg)); }
+.report-compare td.high { color: var(--report); font-weight: 700; }
+.report-compare td.low { color: var(--warn); font-weight: 700; }
+.report-mark { font-size: 9px; }
+.report-median, .report-median-head { color: var(--muted); }
+.report-numbers-head { display: flex; align-items: flex-start; gap: 10px; margin: 12px 0 8px; }
+.report-metrics { display: flex; flex-wrap: wrap; gap: 4px; min-width: 0; }
+.report-numbers-head .kind-switch { flex: none; }
+.report-metric { height: 24px; padding: 0 9px; border-radius: 12px; background: transparent; color: var(--muted); font-size: 11.5px; font-weight: 600; }
+.report-metric.on { color: var(--report); background: color-mix(in srgb, var(--report) 11%, var(--bg)); border-color: color-mix(in srgb, var(--report) 40%, var(--border)); }
+.report-chart { padding: 12px 14px 10px; border: 1px solid var(--border); border-radius: 10px; }
+.report-chart-caption { margin-bottom: 10px; font-size: 12px; font-weight: 600; }
+.report-chart-key { color: var(--muted); font-weight: 400; }
+.report-bars { display: flex; gap: 12px; height: 210px; }
+.report-part { display: flex; flex-direction: column; flex-basis: 0; min-width: 0; }
+.report-part-bars { position: relative; flex: 1; display: flex; align-items: flex-end; gap: 2px; border-bottom: 1px solid color-mix(in srgb, var(--fg) 25%, var(--border)); }
+.report-part-avg { position: absolute; left: -3px; right: -3px; z-index: 1; border-top: 1.5px dashed color-mix(in srgb, var(--fg) 55%, transparent); pointer-events: none; }
+.report-bar { flex: 1; min-width: 0; height: 100%; padding: 0; border: none; border-radius: 0; background: transparent; display: flex; flex-direction: column; justify-content: flex-end; }
+.report-bar:hover, .report-bar:focus-visible { background: color-mix(in srgb, var(--report) 7%, transparent); }
+.report-bar-fill { display: block; background: var(--report); border-radius: 4px 4px 0 0; }
+.report-bar.quiet .report-bar-fill { background: color-mix(in srgb, var(--report) 32%, var(--bg)); }
+.report-bar.shown .report-bar-fill { background: color-mix(in srgb, var(--report) 80%, var(--fg)); }
+.report-part-labels { display: flex; gap: 2px; height: 16px; }
+.report-part-labels span { flex: 1; min-width: 0; overflow: hidden; color: var(--muted); font-size: 9.5px; line-height: 16px; text-align: center; font-variant-numeric: tabular-nums; }
+.report-part-labels span.shown { color: var(--fg); font-weight: 700; }
+.report-part-name { overflow: hidden; padding-top: 2px; border-top: 1px solid var(--bg-3); color: var(--muted); font-size: 10.5px; line-height: 1.3; text-align: center; text-overflow: ellipsis; white-space: nowrap; }
+.report-readout { min-height: 18px; margin-top: 10px; font-size: 12.5px; }
+.report-table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 10px; }
+.report-table { width: 100%; border-collapse: collapse; font-size: 12px; font-variant-numeric: tabular-nums; }
+.report-table th, .report-table td { padding: 4px 8px; border-bottom: 1px solid var(--bg-3); text-align: right; white-space: nowrap; }
+.report-table thead th { position: sticky; top: 0; background: var(--bg); font-weight: 600; }
+.report-table tbody th, .report-table thead th:first-child { position: sticky; left: 0; background: var(--bg); text-align: left; font-weight: 500; }
+.report-table th.shown { color: var(--report); }
+.report-table tr.about :is(th, td) { background: color-mix(in srgb, var(--report) 8%, var(--bg)); font-weight: 600; }
+.report-median-row :is(th, td) { color: var(--muted); font-style: italic; }
+
+/* Report mode's card in the chat (Trace.tsx): the report itself opens in its tab. */
+.report-card { margin-top: 6px; padding: 12px 14px; border: 1px solid color-mix(in srgb, var(--report) 32%, var(--border)); border-left: 3px solid var(--report); border-radius: 10px; background: color-mix(in srgb, var(--report) 4%, var(--bg)); }
+.report-card-kicker { display: flex; align-items: center; gap: 6px; color: var(--report); font-size: 11px; font-weight: 700; }
+.report-card-state { color: var(--muted); font-weight: 500; }
+.report-card-title { margin-top: 5px; font: 600 15px/1.35 var(--serif); }
+.report-card-verdict { margin-top: 4px; font: 14px/1.45 var(--serif); }
+.report-card-found { margin-top: 6px; color: var(--muted); font-size: 11.5px; }
+.report-card-ways { display: flex; align-items: center; gap: 10px; margin-top: 10px; min-width: 0; }
+.report-open { --mode: var(--report); display: inline-flex; flex: none; align-items: center; gap: 6px; height: 28px; padding: 0 12px; border-radius: 14px; border-color: var(--mode); background: var(--mode); color: var(--bg); font-weight: 600; }
+.report-open:hover { background: color-mix(in srgb, var(--mode) 85%, var(--fg)); }
+.report-card-file { min-width: 0; overflow: hidden; color: var(--muted); font: 10.5px var(--mono); text-overflow: ellipsis; white-space: nowrap; }
+.report-card-note { margin-top: 6px; color: var(--muted); font-size: 11.5px; }
+.report-steps-toggle { margin: 2px 0 4px; }

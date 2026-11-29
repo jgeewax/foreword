@@ -21,6 +21,7 @@ export const SLASH_COMMANDS: SlashCommand[] = [
   { name: 'review', description: 'Review mode: a change for each problem in a passage, to make or skip, no changes until you do', immediate: true },
   { name: 'options', description: 'Options mode: versions of a passage to pick from', immediate: true },
   { name: 'figures', description: 'Figures mode: diagrams and plots in Typst (CeTZ, fletcher, lilaq)', immediate: true },
+  { name: 'report', description: 'Report mode: a report on a chapter, two side by side, the contents or the whole book, in its own tab', immediate: true },
   { name: 'new', description: 'Start a new task (a new conversation)', immediate: true },
   { name: 'done', description: 'This task is done: save a named version, start a new one', immediate: true },
   { name: 'compact', description: 'Summarize this conversation so far, to free up room', immediate: true },

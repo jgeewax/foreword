@@ -289,6 +289,15 @@ function describeStudioTool(tool: string, o: Record<string, unknown>, output?: s
     }
     case 'review_comments':
       return { done: 'Read your review comments', running: 'Reading your review comments' };
+    case 'book_profile': {
+      // "Counted what each chapter holds", "… what chapters 3, 22 hold", "… what chapter 18 holds".
+      const which = said(o.chapters);
+      const all = !which || /^(all|every|the book|book|everything)$/i.test(which);
+      const many = !!which && /[,;–-]|\band\b|\bto\b/i.test(which);
+      const named = which && /^[\d\s,;–-]+$/.test(which) ? `chapter${many ? 's' : ''} ${which.replace(/\s*-\s*/g, '–')}` : which;
+      const what = all ? 'what each chapter holds' : `what ${named} hold${many ? '' : 's'}`;
+      return { done: `Counted ${what}`, running: `Counting ${what}`, note: o.headings ? 'with their headings' : undefined };
+    }
     case 'get_settings':
       return { done: 'Looked at Foreword’s settings', running: 'Looking at Foreword’s settings' };
     case 'change_settings': {

@@ -171,6 +171,7 @@ export function paletteCommands(studio: Studio): Command[] {
         menu('show-git', 'Show Source Control', { keywords: ['git'] }),
         { id: 'show-code', title: 'Show Code Examples', when: hasCode, run: () => studio.revealSidebar('code') },
         menu('show-todo-tab', 'Open To Do in a Tab', { keywords: ['todos', 'todo', 'fixme', 'chapter'] }),
+        menu('show-reports', 'Open Reports', { keywords: ['report', 'reports', 'by the numbers', 'counts', 'chapters', 'consistency', 'statistics', 'stats'] }),
         { id: 'show-todos', title: 'Show To Do in the Sidebar', keywords: ['to do', 'todos', 'fixme'], when: () => s().todos.length > 0, run: () => studio.revealSidebar('todos') },
         { id: 'next-todo', title: 'Next TODO in This Chapter', keywords: ['to do', 'fixme', 'go to'], when: () => s().todos.length > 0, run: () => studio.nextTodo() },
         { id: 'prev-todo', title: 'Previous TODO in This Chapter', keywords: ['to do', 'fixme', 'go to'], when: () => s().todos.length > 0, run: () => studio.nextTodo(true) },

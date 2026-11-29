@@ -4,7 +4,8 @@
 // and nothing else), Discuss (a view, the
 // questions that would settle it, and directions to take), Review (changes to
 // make one by one), Options (alternatives to choose from, as many as the
-// author chose) and Figures (diagrams, charts, illustrations as code). Each mode is the app's own: the agent stays in its
+// author chose), Figures (diagrams, charts, illustrations as code) and Report
+// (a report on something bigger than a passage, in a tab of its own). Each mode is the app's own: the agent stays in its
 // usual mode (never Claude Code's or Codex's plan mode, which write their
 // answer to a file and ask to leave), the app's rules block changes when it's
 // read-only, and an instruction entry shapes the reply.
@@ -13,12 +14,13 @@ import { CHAT_INSTRUCTIONS, CHAT_REMINDER } from './chat-mode';
 import { DISCUSS_INSTRUCTIONS, DISCUSS_REMINDER, WRITE_FROM_DISCUSSION_PROMPT } from './discuss-mode';
 import { FIGURES_INSTRUCTIONS } from './figures-mode';
 import { OPTIONS_INSTRUCTIONS } from './options-mode';
+import { REPORT_INSTRUCTIONS, REPORT_REMINDER } from './report-mode';
 import { REVIEW_INSTRUCTIONS, REVIEW_REMINDER } from './review-mode';
 import { WRITE_INSTRUCTIONS, WRITE_REMINDER } from './write-mode';
 
-export type AgentMode = 'write' | 'ask' | 'chat' | 'discuss' | 'review' | 'options' | 'figures';
+export type AgentMode = 'write' | 'ask' | 'chat' | 'discuss' | 'review' | 'options' | 'figures' | 'report';
 
-export const AGENT_MODES: AgentMode[] = ['write', 'ask', 'chat', 'discuss', 'review', 'options', 'figures'];
+export const AGENT_MODES: AgentMode[] = ['write', 'ask', 'chat', 'discuss', 'review', 'options', 'figures', 'report'];
 
 /**
  * What the mode menu offers: Auto, where Foreword picks one of the modes for
@@ -32,7 +34,7 @@ export const CHAT_MODES: ChatMode[] = ['auto', ...AGENT_MODES];
 export const AUTO_MENU = {
   label: 'Auto',
   icon: '✦',
-  description: 'Picks the mode for each message from what you ask: a change made, an answer, a chat, a review, a discussion, versions or a figure.',
+  description: 'Picks the mode for each message from what you ask: a change made, an answer, a chat, a review, a discussion, versions, a figure or a report.',
   placeholder: 'Ask about the book, or ask for a change…',
   notice: 'Auto: each message goes in the mode that fits what you ask, shown beside the box before you send. Only a request for a change goes in Write.',
 };
@@ -212,6 +214,19 @@ export function modeConfig(mode: AgentMode): ModeConfig {
         carryOut: null,
         go: 'Draw it',
         reminder: null,
+      };
+    case 'report':
+      return {
+        readOnly: true,
+        instructions: REPORT_INSTRUCTIONS,
+        label: 'Report',
+        icon: '▤',
+        description: 'A report on something bigger than a passage: a chapter, two side by side, the contents, how the chapters hold together. Opens in its own tab.',
+        placeholder: 'What should it report on? “How consistent are my chapters?”…',
+        notice: 'Report mode: the agent counts and reads what you ask about and writes a report: what’s working, what isn’t, what to change. It opens in a tab and is kept in the book’s folder. It can’t change files.',
+        carryOut: null,
+        go: 'Write a report',
+        reminder: REPORT_REMINDER,
       };
     case 'write':
       return {

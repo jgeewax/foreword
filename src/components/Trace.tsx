@@ -24,6 +24,7 @@ import { EARLIER_CHIP } from '../services/agent/message-context';
 import { modeConfig, withoutModeOffer, type AgentMode } from '../services/agent/modes';
 import { answerOf, answerText as answerPlainText, markedTerms, markPieces, proseAndCharts, quoteOf, withoutAnswerBlocks, type AnswerChange, type AnswerPlace, type AskAnswer, type Sure } from '../services/agent/ask-answer';
 import { parseOptions, withoutAnchor } from '../services/agent/options-mode';
+import { hasReport, reportOf, reportText, withoutReport, type ReportDraft } from '../services/agent/report-block';
 import { answerText, questionText, splitQuestions } from '../services/agent/questions';
 import { AssistantMark } from './AssistantSettings';
 import { AttachedFiles, filesBelow, MentionText } from './AttachedFiles';
@@ -1230,6 +1231,9 @@ type TurnProps = { turn: Turn; last: boolean; running: boolean; onFold?: () => v
 function TurnView(props: TurnProps) {
   const { turn, last, running } = props;
   const answer = useMemo(() => answerOf(turnTexts(turn)), [turn]);
+  // The reply that holds a report (Report mode's ```report block), if any.
+  const report = useMemo(() => [...turn.steps, ...(turn.reply ? [turn.reply] : [])].findLast((it): it is AssistantItem => it.kind === 'assistant' && hasReport(it.text)) ?? null, [turn]);
+  if (report || (running && last && turn.user?.mode === 'report')) return <ReportTurn {...props} item={report} />;
   // An answer on its way in Ask mode is a card from the start, before its first block.
   if (answer || (running && last && (turn.user?.mode === 'ask' || turn.user?.mode === 'review'))) return <AskTurn {...props} answer={answer} />;
   return <PlainTurn {...props} />;
@@ -1800,6 +1804,104 @@ function AskTurn({ turn, last, running, onFold, answer }: TurnProps & { answer: 
       {live && <ActivityLine />}
       {turn.user && !live && <TurnFooter turn={turn} last={last} copy={copy} answered={!!answer?.answer} />}
     </div>
+  );
+}
+
+// ---- Report mode's report card -----------------------------------------------------------
+//
+// A report is read in its own tab (ReportTab.tsx), not in the narrow chat: the
+// turn shows what was asked, how it got there (its steps, folded once it's
+// done), and a card with the report's question, its verdict and what it found,
+// and Open the Report.
+
+/** A turn in Report mode: the steps, then the report's card (`item`: the reply that holds it, once it's begun). */
+function ReportTurn({ turn, last, running, onFold, item }: TurnProps & { item: AssistantItem | null }) {
+  const live = running && last;
+  const names = useStore(studio.store, (s) => s.names);
+  const [open, setOpen] = useState(false);
+  const draft = useMemo(() => (item ? reportOf(item.text) : null), [item?.text]);
+  // The steps, without the reply that holds the report (its card shows it) or a failure (shown under the card).
+  const steps = turn.steps.filter((it) => it.kind !== 'user' && it !== item && !isFailure(it));
+  const stats = useMemo(() => statsOf(steps, names.root, (it) => describeTool(it.name, it.input, names).done), [steps, names]);
+  const reply = turn.reply;
+  const around = item ? withoutReport(shownText(item.text)).trim() : '';
+  const copy = draft ? reportText(draft) : undefined;
+  const after = [...turn.steps.filter(isFailure), ...turn.after];
+  const summary = [stats.reads ? `read ${plural(stats.reads, 'passage')}` : '', stats.searches ? `searched ${plural(stats.searches, 'time')}` : '', steps.length ? plural(steps.length, 'step') : ''].filter(Boolean).join(' · ');
+  return (
+    <div className={`turn report-turn${last ? ' last' : ''}`}>
+      {turn.user && <UserCard item={turn.user} onFold={onFold} />}
+      {steps.length > 0 &&
+        (live || open ? (
+          <ol className="trace" aria-label="What the assistant did">
+            {steps.map((it) => (
+              <StepItem key={it.id} item={it} editOpen={false} />
+            ))}
+          </ol>
+        ) : (
+          <button className="answer-steps-toggle report-steps-toggle" aria-expanded={false} onClick={() => setOpen(true)}>
+            <Icon name="chevronRight" size={12} />
+            <span className="turn-dot tone-look" aria-hidden />
+            <span className="answer-fold-line">
+              <strong>How it got here</strong>
+              {summary && `: ${summary}`}
+            </span>
+          </button>
+        ))}
+      <div className="reply" onContextMenu={copy ? itemMenu(copy, 'Report') : undefined}>
+        <Byline by={turn.user?.by} />
+        {around && (
+          <div className="msg assistant md">
+            <Markdown text={around} />
+          </div>
+        )}
+        <ReportCard item={item} draft={draft} live={live} />
+        {reply?.taskCheck === 'ask' && <TaskCheck id={reply.id} />}
+        {reply?.modeSuggestion && <ModeChoice item={reply} />}
+      </div>
+      {after.length > 0 && (
+        <ol className="trace after">
+          {after.map((it) => (
+            <StepItem key={it.id} item={it} editOpen={false} />
+          ))}
+        </ol>
+      )}
+      {live && <ActivityLine />}
+      {turn.user && !live && <TurnFooter turn={turn} last={last} copy={copy} />}
+    </div>
+  );
+}
+
+/** The report's card in the chat: its question and verdict, what it found, and Open the Report (saved in the book's folder). */
+function ReportCard({ item, draft, live }: { item: AssistantItem | null; draft: ReportDraft | null; live: boolean }) {
+  const count = (k: 'working' | 'not' | 'change') => draft?.findings.filter((f) => f.kind === k).length ?? 0;
+  const whole = !!draft && !draft.writing;
+  const found = [count('working') && `${count('working')} working`, count('not') && `${count('not')} not`, count('change') && plural(count('change'), 'change')].filter(Boolean).join(' · ');
+  return (
+    <section className={`report-card${live && !whole ? ' live' : ''}`} aria-label="The report">
+      <div className="report-card-kicker">
+        <Icon name="report" size={13} />
+        Report
+        {!whole && <span className="report-card-state">{draft ? 'writing it…' : live ? 'counting and reading…' : 'not finished'}</span>}
+      </div>
+      <div className={`report-card-title${draft?.title ? '' : ' shimmer'}`}>{draft?.title || (live ? 'Measuring the book first…' : 'A report that didn’t finish')}</div>
+      {draft?.verdict && (
+        <div className="report-card-verdict">
+          <MarkdownLine text={draft.verdict} />
+        </div>
+      )}
+      {found && <div className="report-card-found">{found}</div>}
+      {whole && item && (
+        <div className="report-card-ways">
+          <button className="report-open mode-report" title={item.report ? `Open it in its tab (kept as ${item.report})` : 'Save it in the book’s folder and open it in its tab'} onClick={() => void studio.openReplyReport(item.id)}>
+            <Icon name="report" size={13} />
+            Open the report
+          </button>
+          {item.report && <span className="report-card-file">{basename(item.report)}</span>}
+        </div>
+      )}
+      {!whole && live && <div className="report-card-note">It opens in a tab of its own when it’s done, and is kept in the book’s folder.</div>}
+    </section>
   );
 }
 

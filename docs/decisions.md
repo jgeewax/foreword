@@ -5571,6 +5571,120 @@ no cards and no buttons.
   still gets "ready to work on the book whenever you are" from Haiku in about
   half the runs, after a reminder line on small talk; Sonnet doesn't.
 
+### Reports for big questions (2026-11-29)
+
+- **Asked for:** "i need a good way to explore larger questions. like 'review
+  this chapter. whats working, whats not?' or 'compare the structure and
+  alyout of this chapter to another' or even bigger 'look through my table of
+  contents and chapter layout…' or things like 'write me a report on my
+  chapters and how consistent they are? do they use similar numbers of code
+  blocks?'… idk how to do this but we need SOMETHING". Auto sent those to
+  Review (a change card per problem) and Ask (one answer card in the narrow
+  chat): neither is an assessment, a chat card is too narrow for one, a
+  187,000-word book is more than an assistant reads at once, and models
+  miscount. Mockup first (a Design canvas: the report tab, asking for one, a
+  comparison). The author's answers: reports live in the book's folder,
+  `.foreword/reports`; Report is a mode; the whole book is read every chapter
+  by default; the counts and the report tab first, the chapter-by-chapter read
+  after.
+- **Report mode** (report-mode.ts): read-only, last in the menu, `/report`,
+  icon ▤, indigo (`--report`). Its reply is a ```report block
+  (report-block.ts): `title`, `about` (book, contents, or chapters' files),
+  `verdict`, `summary`, then findings, each `working:`, `not:` or `change:`
+  (a headline that says what was found), with `why:` (the evidence), `at:`
+  (places, `file:line | label`) and `next:` (a step in the author's words and
+  the mode it goes to, or `todo`), and `read:` (what it counted and read).
+  The instructions: measure with book_profile first, then read (counts alone
+  are a skim), each place a line it has seen; two to four of what works, two
+  to five of what doesn't, one to three changes, all specific to the book; a
+  quick question about a report gets a plain answer. A reminder line with each
+  message says the same.
+- **Foreword counts, not the model** (book-profile.ts, the `book_profile`
+  tool): each chapter with what it includes: words (as Contents counts them),
+  sections and subsections under its title, code blocks (raw blocks over more
+  than a line, paired as Typst pairs them), figures, tables, images,
+  footnotes, TODOs, and the book's own elements: calls of the book's own
+  functions that stand on a line of their own at the top level (`#exercise(…)`,
+  `#listing[…]`, `#definitionbox(…)`), named as the book names them, used in
+  two chapters or more; inline calls (`#index[term]text`), Typst's own and
+  index markers aren't. Parts come from the main file (`#part("…")` or any
+  `#…part…` call, or its own headings). Numbered chapters are compared; front
+  matter is listed apart. The tool gives a table with the book's median, each
+  part's average per chapter, and the chapters with none of a count (as
+  ranges), since models reading the table got exactly those wrong (Haiku: "no
+  TODOs after chapter 19", for 16 and 18–25); with `headings`, each chapter's
+  headings and lines, sections only past three chapters (every heading of the
+  test book was 67,000 characters, which Claude Code put in a file the model
+  never opened; sections only, 21,000). On the 745-page test book it takes
+  ~0.45 s in the app.
+- **The report** is saved by Foreword when its reply ends (the assistant
+  writes no files): `.foreword/reports/<day>-<question>.md`, Markdown a person
+  can read and git can diff: front matter (title, about, written, by), the
+  verdict in bold, the findings under What's working / What isn't working /
+  What I'd change, Next lines, a By the numbers table of every chapter's counts
+  as they were (the report's own chapters in bold, links to the files), and
+  How it got here. The tab reads that file back (reports.ts), so a report
+  edited by hand still shows.
+- **The report tab** (`view:report`, ReportTab.tsx), opened when the report
+  is saved, unless the author typed in the book in the last 15 s (then a toast
+  offers it): the question, when and by whom, what it's about, the verdict,
+  the findings as cards (places open the file at the line; steps send the
+  finding, in words that stand on their own, to the mode it names; What isn't
+  working and changes always offer Discuss and Add as TODO, which leaves
+  `// TODO:` above the first place), By the numbers (a chip per count; bars per
+  chapter grouped by part with each part's average dashed, the report's
+  chapters marked, a readout on hover, click to open; for a report on one to
+  three chapters, those beside the book's median, ▲▼ where far off; or the
+  whole table), and How it got here. Its header picks another report or the
+  book by the numbers now, Open the file, Run again (the question again, as the
+  book is now: a new report beside the old). With no report: what reports are,
+  starter questions (the chapter being written in, consistency, the contents,
+  Compare…) and the numbers now, which are useful with no assistant at all.
+  View ▸ Reports, Open Reports in the palette.
+- **The chat** shows a report's turn as its steps (folded once done, "How it
+  got here: …") and a card: its question, verdict, what it found (1 working ·
+  2 not · 1 change) and Open the report, with the file's name.
+- **Auto** picks Report for a report asked for by name ("write me a report
+  on…", before the edit check, since "write" is an edit verb), and, after the
+  edit check and before Review: comparing chapters, how consistent the
+  chapters are, the contents or the book's structure looked at, and "what's
+  working / what isn't" about a chapter or the book. "Review chapter 3 for
+  clarity" stays Review, "rewrite chapter 3 so it's consistent with the
+  others" stays Write, "what's working in this paragraph?" stays Ask. After a
+  report, a message that asks for nothing new isn't another report.
+- **Fixed on the way:** a Typst raw block that opens mid-line
+  (`#listing(caption: […])[```python`) turned the outline's raw-block tracking
+  inside out, so the Contents view and the path bar lost every heading of
+  chapter 19 after it (3 of its 13 sections).
+- **Not yet:** the chapter-by-chapter read for the whole book (one pass per
+  chapter run by Foreword, notes, then the report). Until then a whole-book
+  report rests on the counts, the headings and what the assistant reads.
+- **Eval** (headless `claude -p` with the app's system prompt for Claude Code
+  in Report mode, read-only tools and Foreword's own over MCP with the real
+  book_profile, on a copy of the 745-page test book; the four questions as
+  the author asked them, the first two with the cursor in chapter 18). Every
+  reply was one closed report block, and every one called book_profile
+  first. Before "counts alone are a skim" and the compact headings, a
+  whole-book report read 1–2 passages (Haiku), and a live turn in the app
+  (Sonnet 5.5 at low effort) read none, every place a chapter's line 1. After:
+  Haiku read 11–12 passages for the whole book, Sonnet 4, and all 123 places
+  in eight reports are real lines (once the parser took the first line of
+  "ch18.typ:44, 113, 204" and stopped taking "average 1.8" for a file). Haiku
+  takes 28–58 s and $0.06–0.12 a report, Sonnet 67–261 s and $0.25–0.59.
+  Sonnet found on its own that chapter 18 describes a tilted data cloud and a
+  scree plot it never draws, and that its "truly elegant" is the phrasing
+  chapter 3's TODOs flag as filler.
+- **Verified:** unit tests (book-profile, reports, report-block, Auto's
+  cases, the tool and its label), the whole suite and typecheck. Self-test
+  `report` on a copy of the test book: a made-up reply is saved in
+  .foreword/reports and opens in its tab (25 bars in 5 parts, chapter 18's
+  figures 0 against a median of 4), Add as TODO leaves the line above the
+  scree plot's heading, the steps go to Figures, Discuss and Report (Run
+  again) with the finding in them, a place opens its line, the empty tab
+  shows the numbers now and its starters, and pictures in both themes.
+  `reportlive`: a real Report turn with Claude Code (Sonnet 5.5, low effort)
+  called book_profile and the report was saved and shown, in 20 s.
+
 ### Open questions
 
 - Release-build numbers, and real keyboard input (the self-test types through
