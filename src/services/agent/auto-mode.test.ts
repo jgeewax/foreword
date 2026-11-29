@@ -75,7 +75,7 @@ const CASES: [string, AgentMode, AutoCues?][] = [
   ['Tell me what the plot of chapter 4 is', 'ask'],
   ['and what about chapter 4?', 'ask', { last: 'ask' }],
   ['and why did you cut the example?', 'ask', { last: 'write' }],
-  ['thanks!', 'ask'],
+  ['thanks!', 'chat'],
 
   // Review: what to fix, suggested.
   ['Review chapter 3 for clarity', 'review'],
@@ -178,8 +178,8 @@ const CASES: [string, AgentMode, AutoCues?][] = [
   ['the table on page 12 is confusing', 'review'],
   ['change of basis: explain it simply', 'ask'],
   ['Add two vectors: what happens?', 'ask'],
-  ['ok', 'ask'],
-  ['great, thanks', 'ask', { last: 'write' }],
+  ['ok', 'chat'],
+  ['great, thanks', 'chat', { last: 'write' }],
   ['perfect', 'review', { last: 'review' }],
   ['tidy up the references section', 'write'],
   ['can you make the dialogue snappier?', 'write'],
@@ -227,6 +227,44 @@ const CASES: [string, AgentMode, AutoCues?][] = [
   // A change attached: about it, unless it asks for something done.
   ['Was this needed?', 'ask', { change: true }],
   ['put it back', 'write', { change: true }],
+
+  // Chat: small talk, asking just to talk, and what asks for nothing (2026-11-29).
+  ['hi', 'chat'],
+  ['Hello!', 'chat'],
+  ['hey, how are you?', 'chat'],
+  ['good morning', 'chat'],
+  ['thank you so much!', 'chat'],
+  ['thanks, that’s really helpful', 'chat', { last: 'ask' }],
+  ['cheers 🙏', 'chat', { last: 'write' }],
+  ['lol', 'chat'],
+  ['sorry, my bad', 'chat'],
+  ['good night', 'chat', { last: 'discuss' }],
+  ['let’s just chat', 'chat'],
+  ['can we talk for a bit?', 'chat'],
+  ['I just want to talk', 'chat'],
+  ['let’s talk about something else', 'chat'],
+  ['just saying hi', 'chat'],
+  ['I finished chapter 3 today', 'chat'],
+  ['I’m tired', 'chat'],
+  // A chat goes on as one, its musings and questions too…
+  ['I think I’ll go for a walk', 'chat', { last: 'chat' }],
+  ['what do you think of Dune?', 'chat', { last: 'chat' }],
+  ['why?', 'chat', { last: 'chat' }],
+  ['maybe', 'chat', { last: 'chat' }],
+  ['ok', 'chat', { last: 'chat' }],
+  // …until it asks for something done, or turns to the book.
+  ['make the opening shorter', 'write', { last: 'chat' }],
+  ['proofread chapter 2', 'review', { last: 'chat' }],
+  ['give me three titles for chapter 5', 'options', { last: 'chat' }],
+  ['how long is chapter 6?', 'ask', { last: 'chat' }],
+  ['should chapter 3 come first?', 'discuss', { last: 'chat' }],
+  // What isn't small talk stays where it was.
+  ['thanks! can you review chapter 3?', 'review'],
+  ['thanks, now make it shorter', 'write'],
+  ['yes, go ahead', 'write', { last: 'chat' }],
+  ['Let’s talk about the structure of part 2', 'discuss', { last: 'chat' }],
+  ['hmm, not convinced', 'discuss'],
+  ['perfect', 'options', { last: 'options' }],
 ];
 
 describe('Auto’s pick for a message', () => {
@@ -240,8 +278,8 @@ describe('Auto’s pick for a message', () => {
   });
 
   it('what it can’t place goes in a mode that can’t change the book', () => {
-    expect(pickMode('Chapter 3').mode).toBe('ask');
-    expect(pickMode('Chapter 3', { last: 'write' }).mode).toBe('ask');
+    expect(pickMode('Chapter 3').mode).toBe('chat');
+    expect(pickMode('Chapter 3', { last: 'write' }).mode).toBe('chat');
     expect(pickMode('Chapter 3', { last: 'review' }).mode).toBe('review');
   });
 

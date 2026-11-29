@@ -158,6 +158,18 @@ const AUTHOR_ONLY_NOTE =
 const BOOK_NOTE =
   `This book’s own settings (its main file, Typst root, output folder, font folders, the language its spelling is checked in) are in .foreword.json in the book’s folder: change them by editing that file. The writing style guide is WRITING_STYLE.md there, and how you talk with the author in this book, in their words, is ${AGENT_STYLE_FILE}. The words its spelling check accepts (its characters’ names, its terms) are in .foreword/dictionary.txt, one per line, sorted.`;
 
+/** Each mode in a few words, for set_mode (the menu's descriptions are too long for a tool list). */
+const MODE_WORDS: Record<ChatMode, string> = {
+  auto: 'Foreword picks one per message',
+  write: 'writes and edits the book',
+  ask: 'answers questions, changes nothing',
+  chat: 'just a conversation, about the book or anything else, changes nothing',
+  discuss: 'thinks a direction through and offers directions to take',
+  review: 'a change for each problem found, to make or skip',
+  options: 'versions of a passage to pick from',
+  figures: 'diagrams, charts, illustrations and tables, as code',
+};
+
 /** A tool's answer: words, and pictures after them (PNGs, base64). */
 type ToolOutput = { text: string; images?: string[] };
 
@@ -446,7 +458,7 @@ export const TOOLS: Tool[] = [
   {
     name: 'set_mode',
     title: 'Change the chat’s mode',
-    description: `The chat's mode, from the author's next message on (it changes when your reply ends): ${CHAT_MODES.map((m) => `${m} (${m === 'auto' ? 'Foreword picks one per message' : menuEntry(m).description})`).join('; ')}`,
+    description: `The chat's mode, from the author's next message on (it changes when your reply ends): ${CHAT_MODES.map((m) => `${m} (${MODE_WORDS[m]})`).join('; ')}.`,
     inputSchema: { type: 'object', properties: { mode: { type: 'string', enum: [...CHAT_MODES] } }, required: ['mode'], additionalProperties: false },
     run: async (input, host) => {
       mayChange(host);

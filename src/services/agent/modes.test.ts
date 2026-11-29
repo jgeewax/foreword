@@ -15,11 +15,12 @@ describe('modeConfig', () => {
   });
 
   it('Auto first, Ask after Write, Review after Discuss; ⇧Tab goes round', () => {
-    expect(AGENT_MODES).toEqual(['write', 'ask', 'discuss', 'review', 'options', 'figures']);
+    expect(AGENT_MODES).toEqual(['write', 'ask', 'chat', 'discuss', 'review', 'options', 'figures']);
     expect(CHAT_MODES).toEqual(['auto', ...AGENT_MODES]);
     expect(nextMode('auto')).toBe('write');
     expect(nextMode('write')).toBe('ask');
-    expect(nextMode('ask')).toBe('discuss');
+    expect(nextMode('ask')).toBe('chat');
+    expect(nextMode('chat')).toBe('discuss');
     expect(nextMode('discuss')).toBe('review');
     expect(nextMode('review')).toBe('options');
     expect(nextMode('figures')).toBe('auto');
@@ -59,21 +60,21 @@ describe('modeConfig', () => {
   });
 
   it('Ask, Discuss and Review keep everything in the chat; only Discuss ends in Write', () => {
-    for (const mode of ['ask', 'discuss', 'review'] as const) {
+    for (const mode of ['ask', 'chat', 'discuss', 'review'] as const) {
       const c = modeConfig(mode);
       expect(c.instructions).toMatch(/must not edit, create, or delete files/);
       expect(c.instructions).toMatch(/goes in your reply, where the author reads it/);
     }
     expect(modeConfig('discuss').carryOut).toMatchObject({ label: 'Write it', prompt: expect.stringMatching(/editing the files directly/) });
     // Ask answers, and Review's changes are made from its card: neither has a Go ahead.
-    for (const mode of ['write', 'ask', 'review', 'options', 'figures'] as const) expect(modeConfig(mode).carryOut).toBeNull();
+    for (const mode of ['write', 'ask', 'chat', 'review', 'options', 'figures'] as const) expect(modeConfig(mode).carryOut).toBeNull();
   });
 
   it('a pick of the assistant’s two ways on goes as the author’s message, in its words', () => {
     const s = { mode: 'discuss', from: 'write', there: 'Weigh Sam against Ada with you.', here: 'Go with Sam and rewrite chapter 1.' } as const;
     expect(modeChoiceMessage(s, true)).toBe('Go on in Discuss mode, as you offered: “Weigh Sam against Ada with you.”');
     expect(modeChoiceMessage(s, false)).toBe('Stay in Write mode, as you offered: “Go with Sam and rewrite chapter 1.”');
-    expect(AGENT_MODES.map((m) => modeConfig(m).go)).toEqual(['Write it', 'Just answer', 'Talk it through', 'Review it', 'Show versions', 'Draw it']);
+    expect(AGENT_MODES.map((m) => modeConfig(m).go)).toEqual(['Write it', 'Just answer', 'Just talk', 'Talk it through', 'Review it', 'Show versions', 'Draw it']);
   });
 
   it('reads a reply’s offer of another mode, and leaves it out of the reply shown', () => {
@@ -94,6 +95,20 @@ describe('modeConfig', () => {
     // A long way is kept whole for the message (the card shows a few lines), up to a point.
     expect(modeOffer(`\`\`\`mode\nmode: options\nthere: ${'x'.repeat(400)}\nhere: y\n\`\`\``)?.there).toHaveLength(400);
     expect(modeOffer(`\`\`\`mode\nmode: options\nthere: ${'x'.repeat(900)}\nhere: y\n\`\`\``)?.there).toHaveLength(600);
+  });
+
+  it('Chat just talks: about anything, in plain words, with no cards and nothing changed', () => {
+    const { instructions, reminder, readOnly, label } = modeConfig('chat');
+    expect({ readOnly, label }).toEqual({ readOnly: true, label: 'Chat' });
+    expect(instructions).toMatch(/about anything else on their mind, with no task in view/);
+    expect(instructions).toMatch(/use none of the other modes' blocks \(answer, change, directions, report, chart\)/);
+    expect(instructions).toMatch(/don't steer back to the manuscript/);
+    expect(instructions).toMatch(/Don't flatter the author/);
+    expect(instructions).toMatch(/end your reply with the mode block that offers the mode that does it \(Another mode for this\?\)/);
+    expect(instructions).toMatch(/"hi" or "thanks" gets a line back/);
+    expect(instructions).not.toMatch(/```/);
+    expect(reminder).toMatch(/^\(Foreword, Chat mode: just talk, in plain prose/);
+    expect(modeNamed('chat')).toBe('chat');
   });
 
   it('Ask gives the question back first, as a question, and answers it with nothing to change', () => {
@@ -128,9 +143,9 @@ describe('modeConfig', () => {
     expect(answer?.changes).toEqual([expect.objectContaining({ at: 'chapters/02-spaces.typ:152', replace: '', complete: true })]);
   });
 
-  it('Write, Ask, Discuss and Review send a reminder with each message, and the chat knows where it starts', () => {
-    expect(AGENT_MODES.filter((m) => modeConfig(m).reminder)).toEqual(['write', 'ask', 'discuss', 'review']);
-    for (const m of ['write', 'ask', 'discuss', 'review'] as const) expect(modeConfig(m).reminder?.startsWith(REMINDER_START)).toBe(true);
+  it('Write, Ask, Chat, Discuss and Review send a reminder with each message, and the chat knows where it starts', () => {
+    expect(AGENT_MODES.filter((m) => modeConfig(m).reminder)).toEqual(['write', 'ask', 'chat', 'discuss', 'review']);
+    for (const m of ['write', 'ask', 'chat', 'discuss', 'review'] as const) expect(modeConfig(m).reminder?.startsWith(REMINDER_START)).toBe(true);
     expect(modeConfig('write').reminder).toMatch(/a request for a change, "can you…" and "could you…" too, is made in the files now; a question about what you think of the text is answered, with nothing changed/);
   });
 });

@@ -7423,6 +7423,7 @@ export class Studio {
     switch (cmd.name) {
       case 'write':
       case 'ask':
+      case 'chat':
       case 'discuss':
       case 'review':
       case 'options':

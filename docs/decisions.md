@@ -5541,6 +5541,36 @@ no cards and no buttons.
   (began "Ahoy," as the file said); switching back to Balanced mid-conversation
   shows a notice and keeps only the file's part.
 
+### Chat mode: just talk (2026-11-29)
+
+- **The ask (from the user):** "boring old chat mode. read only, can have a
+  convo, general purpose convo, no goal in mind". Every other mode gives back
+  one kind of thing; Ask, the nearest, turns even "thanks!" into an answer
+  card (`asked:`, `answer:`, `sure:`). Chat gives back words and nothing else.
+- **The mode** (chat-mode.ts): read-only, after Ask in the menu, `/chat`, icon
+  ❝, slate blue. About anything, the book or not; plain prose, no headings,
+  none of the other modes' blocks, no steering back to the manuscript, small
+  talk met with a line. A request another mode serves gets a sentence and the
+  offer of that mode (a `mode` block), the one block it uses. A per-message
+  reminder says the same.
+- **Auto picks it** for small talk ("thanks!", "hi, how are you?", "sorry, my
+  bad"), for asking to talk ("let's just chat", "can we talk for a bit?"), and
+  for a message that asks for nothing ("I finished chapter 3 today"), which
+  went in Ask before. "Ok" and "perfect" still go on in a read-only mode before
+  them. A chat stays one, its musings and questions too ("I think I'll go for
+  a walk", "what do you think of Dune?", which would be Discuss), until a
+  message asks for something done or names one of the book's places (a
+  chapter, a part, the opening…).
+- **Eval** (headless `claude -p`, the app's prompt, read-only tools, the
+  one-chapter scratch book; Chat mode and Auto's Chat): no blocks, headings or
+  edits in any of 64 replies. Asked to tighten a paragraph, Haiku first
+  critiqued it in prose and offered nothing (0/4; "no blocks" had ruled out
+  the offer). Naming the offer as the one block raised that to 4/6, with its
+  sides the wrong way round in 3 of 4; an example of `there:` in the
+  instructions made it 6/6 offers, 5/6 the right way round. Sonnet: 2/2. "Hi"
+  still gets "ready to work on the book whenever you are" from Haiku in about
+  half the runs, after a reminder line on small talk; Sonnet doesn't.
+
 ### Open questions
 
 - Release-build numbers, and real keyboard input (the self-test types through

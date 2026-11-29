@@ -1,6 +1,7 @@
 // Agent modes for a conversation, told apart by what comes back (and Auto,
 // which picks one of them for each message, auto-mode.ts): Write (the
-// change, made), Ask (an answer, and nothing to change), Discuss (a view, the
+// change, made), Ask (an answer, and nothing to change), Chat (a conversation,
+// and nothing else), Discuss (a view, the
 // questions that would settle it, and directions to take), Review (changes to
 // make one by one), Options (alternatives to choose from, as many as the
 // author chose) and Figures (diagrams, charts, illustrations as code). Each mode is the app's own: the agent stays in its
@@ -8,15 +9,16 @@
 // answer to a file and ask to leave), the app's rules block changes when it's
 // read-only, and an instruction entry shapes the reply.
 import { ASK_INSTRUCTIONS, ASK_REMINDER } from './ask-mode';
+import { CHAT_INSTRUCTIONS, CHAT_REMINDER } from './chat-mode';
 import { DISCUSS_INSTRUCTIONS, DISCUSS_REMINDER, WRITE_FROM_DISCUSSION_PROMPT } from './discuss-mode';
 import { FIGURES_INSTRUCTIONS } from './figures-mode';
 import { OPTIONS_INSTRUCTIONS } from './options-mode';
 import { REVIEW_INSTRUCTIONS, REVIEW_REMINDER } from './review-mode';
 import { WRITE_INSTRUCTIONS, WRITE_REMINDER } from './write-mode';
 
-export type AgentMode = 'write' | 'ask' | 'discuss' | 'review' | 'options' | 'figures';
+export type AgentMode = 'write' | 'ask' | 'chat' | 'discuss' | 'review' | 'options' | 'figures';
 
-export const AGENT_MODES: AgentMode[] = ['write', 'ask', 'discuss', 'review', 'options', 'figures'];
+export const AGENT_MODES: AgentMode[] = ['write', 'ask', 'chat', 'discuss', 'review', 'options', 'figures'];
 
 /**
  * What the mode menu offers: Auto, where Foreword picks one of the modes for
@@ -30,7 +32,7 @@ export const CHAT_MODES: ChatMode[] = ['auto', ...AGENT_MODES];
 export const AUTO_MENU = {
   label: 'Auto',
   icon: '✦',
-  description: 'Picks the mode for each message from what you ask: a change made, an answer, a review, a discussion, versions or a figure.',
+  description: 'Picks the mode for each message from what you ask: a change made, an answer, a chat, a review, a discussion, versions or a figure.',
   placeholder: 'Ask about the book, or ask for a change…',
   notice: 'Auto: each message goes in the mode that fits what you ask, shown beside the box before you send. Only a request for a change goes in Write.',
 };
@@ -144,6 +146,19 @@ export function modeConfig(mode: AgentMode): ModeConfig {
         carryOut: null,
         go: 'Just answer',
         reminder: ASK_REMINDER,
+      };
+    case 'chat':
+      return {
+        readOnly: true,
+        instructions: CHAT_INSTRUCTIONS,
+        label: 'Chat',
+        icon: '❝',
+        description: 'Just talk, about the book, writing or anything else, with nothing in particular to get done. Changes nothing.',
+        placeholder: 'What’s on your mind?',
+        notice: 'Chat mode: just a conversation, about the book or anything else. No cards, and the agent can’t change files.',
+        carryOut: null,
+        go: 'Just talk',
+        reminder: CHAT_REMINDER,
       };
     case 'discuss':
       return {

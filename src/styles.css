@@ -1416,6 +1416,7 @@ button.link.quiet { color: var(--muted); }
 /* Your message, typed in Auto: the mode it went in. */
 .mode-tag { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 4px; font-size: 10.5px; font-weight: 600; line-height: 16px; color: var(--mode); background: color-mix(in srgb, var(--mode) 13%, transparent); vertical-align: 1px; }
 :is(.mode-trigger, .mode-tag, .mode-way, .mode-choice-record, .user-action, .answer-next-q, .drop-zone).mode-ask { --mode: #1f8fa5; }
+:is(.mode-trigger, .mode-tag, .mode-way, .mode-choice-record, .user-action, .answer-next-q, .drop-zone).mode-chat { --mode: #5e7d98; }
 :is(.mode-trigger, .mode-tag, .mode-way, .mode-choice-record, .user-action, .answer-next-q, .drop-zone).mode-discuss { --mode: var(--milestone); }
 :is(.mode-trigger, .mode-tag, .mode-way, .mode-choice-record, .user-action, .answer-next-q, .drop-zone).mode-review { --mode: var(--review); }
 :is(.mode-trigger, .mode-tag, .mode-way, .mode-choice-record, .user-action, .answer-next-q, .drop-zone).mode-options { --mode: var(--good); }
