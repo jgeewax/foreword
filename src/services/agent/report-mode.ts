@@ -52,4 +52,8 @@ export const REPORT_REMINDER =
   "(Foreword, Report mode: measure with book_profile first, then read what it's about (counts alone are a skim), then reply with the ```report block your Report mode instructions describe: title, about, verdict, findings (working:, not:, change:, each with why:, at: and next:), and read:. Nothing changes in the book.)";
 
 /** Run again: the question the report answered, asked once more (the book has changed since). */
-export const againMessage = (title: string) => `${title.trim()} (Again, as the book is now: a new report.)`;
+const AGAIN = ' (Again, as the book is now: a new report.)';
+export const againMessage = (title: string) => `${title.trim()}${AGAIN}`;
+
+/** Whether a message is Run Again's (the whole book is then read again). */
+export const isAgainMessage = (text: string) => text.trimEnd().endsWith(AGAIN.trim());

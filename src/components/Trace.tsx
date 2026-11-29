@@ -25,6 +25,7 @@ import { modeConfig, withoutModeOffer, type AgentMode } from '../services/agent/
 import { answerOf, answerText as answerPlainText, markedTerms, markPieces, proseAndCharts, quoteOf, withoutAnswerBlocks, type AnswerChange, type AnswerPlace, type AskAnswer, type Sure } from '../services/agent/ask-answer';
 import { parseOptions, withoutAnchor } from '../services/agent/options-mode';
 import { hasReport, reportOf, reportText, withoutReport, type ReportDraft } from '../services/agent/report-block';
+import type { BookRead, ChapterRead } from '../services/agent/report-read';
 import { answerText, questionText, splitQuestions } from '../services/agent/questions';
 import { AssistantMark } from './AssistantSettings';
 import { AttachedFiles, filesBelow, MentionText } from './AttachedFiles';
@@ -1827,7 +1828,16 @@ function ReportTurn({ turn, last, running, onFold, item }: TurnProps & { item: A
   const around = item ? withoutReport(shownText(item.text)).trim() : '';
   const copy = draft ? reportText(draft) : undefined;
   const after = [...turn.steps.filter(isFailure), ...turn.after];
-  const summary = [stats.reads ? `read ${plural(stats.reads, 'passage')}` : '', stats.searches ? `searched ${plural(stats.searches, 'time')}` : '', steps.length ? plural(steps.length, 'step') : ''].filter(Boolean).join(' · ');
+  const bookRead = turn.user?.kind === 'user' ? turn.user.read : undefined;
+  const summary = [
+    bookRead ? `${bookRead.read === bookRead.chapters ? `all ${bookRead.chapters} chapters` : `${bookRead.read} of ${bookRead.chapters} chapters`} read one by one` : '',
+    stats.reads ? `read ${plural(stats.reads, 'passage')}` : '',
+    stats.searches ? `searched ${plural(stats.searches, 'time')}` : '',
+    steps.length ? plural(steps.length, 'step') : '',
+  ]
+    .filter(Boolean)
+    .join(' · ');
+  const reading = useStore(studio.store, (s) => (live ? s.agent.reading : null));
   return (
     <div className={`turn report-turn${last ? ' last' : ''}`}>
       {turn.user && <UserCard item={turn.user} onFold={onFold} />}
@@ -1855,7 +1865,7 @@ function ReportTurn({ turn, last, running, onFold, item }: TurnProps & { item: A
             <Markdown text={around} />
           </div>
         )}
-        <ReportCard item={item} draft={draft} live={live} />
+        {reading ? <ReadingCard reading={reading} /> : <ReportCard item={item} draft={draft} live={live} />}
         {reply?.taskCheck === 'ask' && <TaskCheck id={reply.id} />}
         {reply?.modeSuggestion && <ModeChoice item={reply} />}
       </div>
@@ -1869,6 +1879,46 @@ function ReportTurn({ turn, last, running, onFold, item }: TurnProps & { item: A
       {live && <ActivityLine />}
       {turn.user && !live && <TurnFooter turn={turn} last={last} copy={copy} />}
     </div>
+  );
+}
+
+const READ_WORDS: Record<ChapterRead['state'], string> = { waiting: 'not read yet', reading: 'being read', done: 'read', failed: 'not read' };
+
+/**
+ * A whole-book report's read, before the report: a chip per chapter (read,
+ * being read, to come), and Write it now, for a report from what's read so
+ * far. Stop (the message box's) stops it, and nothing is sent.
+ */
+function ReadingCard({ reading }: { reading: BookRead }) {
+  const who = useStore(studio.store, (s) => ASSISTANT_NAMES[s.settings.assistant]);
+  const done = reading.chapters.filter((c) => c.state === 'done').length;
+  const now = reading.chapters.filter((c) => c.state === 'reading').length;
+  return (
+    <section className="report-card live reading-card" aria-label="Reading the book chapter by chapter">
+      <div className="report-card-kicker">
+        <Icon name="report" size={13} />
+        Report
+        <span className="report-card-state">reading the book chapter by chapter</span>
+      </div>
+      <div className="report-card-title">
+        {done} of {reading.chapters.length} chapters read{now ? `, ${now} being read` : ''}
+      </div>
+      <div className="reading-chips" role="list">
+        {reading.chapters.map((c) => (
+          <span key={c.path} role="listitem" className={`reading-chip ${c.state}`} title={`${c.number !== null ? `Chapter ${c.number}, ` : ''}${c.title}: ${READ_WORDS[c.state]}`}>
+            {c.number ?? '·'}
+          </span>
+        ))}
+      </div>
+      <div className="report-card-note">
+        {who} reads each chapter on its own, a few at a time, and notes what it finds; then it writes the report from the notes and Foreword’s counts. Stop sends nothing.
+      </div>
+      <div className="report-card-ways">
+        <button className="report-skim" disabled={!done} title="Stop reading, and write the report from the chapters read so far" onClick={() => studio.skimRead()}>
+          Write it now
+        </button>
+      </div>
+    </section>
   );
 }
 

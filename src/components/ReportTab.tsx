@@ -73,6 +73,16 @@ export function ReportTab() {
               <Markdown text={r.read} />
               <p className="report-quiet">
                 Kept in the book’s folder as <code>{r.path}</code>.
+                {r.notes && (
+                  <>
+                    {' '}
+                    Each chapter was read on its own first:{' '}
+                    <button className="link" title={r.notes} onClick={() => void studio.openFile(r.notes!)}>
+                      the chapters’ notes
+                    </button>
+                    .
+                  </>
+                )}
               </p>
             </section>
           )}

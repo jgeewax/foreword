@@ -147,6 +147,13 @@ describe('tasks across assistants', () => {
     expect(mergeTasks(mergeTasks(records, [listed('x9', 400)], 'codex').records, [listed('x9', 400)], 'codex').changed).toBe(false);
   });
 
+  it('leaves out the conversations a report’s read ran for a task, one chapter each', () => {
+    const records: TaskRecord[] = [{ id: 'c1', status: 'open', title: 'How consistent?', updated: 100, assistant: 'claude', threads: { claude: { sessionId: 'c1', seen: null } }, helpers: ['r1', 'r2'] }];
+    const { tasks, records: next } = mergeTasks(records, [listed('r1', 200, 'Read chapter 1'), listed('c1', 300), listed('r2', 250, 'Read chapter 2')], 'claude');
+    expect(tasks.map((t) => t.id)).toEqual(['c1']);
+    expect(next.map((r) => r.id)).toEqual(['c1']);
+  });
+
   it('stamps a task from before with the assistant that lists it, and leaves out what no one has', () => {
     const records: TaskRecord[] = [
       { id: 'old', status: 'done', doneAt: 50 },

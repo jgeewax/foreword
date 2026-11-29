@@ -14,7 +14,7 @@ import { slugify } from './chapters';
 export const REPORTS_DIR = '.foreword/reports';
 
 /** Whether a file is one of the book's reports. */
-export const isReportFile = (path: string) => path.startsWith(`${REPORTS_DIR}/`) && path.endsWith('.md');
+export const isReportFile = (path: string) => path.startsWith(`${REPORTS_DIR}/`) && path.endsWith('.md') && !path.endsWith('.notes.md');
 
 /** A count's column: its key (book-profile.ts's metrics) and its name. */
 export type NumbersColumn = { key: string; label: string };
@@ -32,6 +32,8 @@ export type SavedReport = Omit<ReportDraft, 'writing'> & {
   written: string;
   /** Who wrote it: "Claude Code · Sonnet 4.6". */
   by: string;
+  /** The chapters' notes from the read before it, beside it (`<report>.notes.md`), if the whole book was read. */
+  notes?: string;
   numbers: ReportNumbers | null;
 };
 
@@ -132,7 +134,7 @@ const fromReport = (path: string) => `../../${path.split('/').map(encodeURICompo
 
 /** The report as its file: front matter, the verdict, the findings, the numbers and how it got here. */
 export function reportMarkdown(r: SavedReport): string {
-  const out: string[] = ['---', `title: ${r.title.replace(/\n/g, ' ')}`, `about: ${r.about || 'book'}`, `written: ${r.written}`, ...(r.by ? [`by: ${r.by}`] : []), '---', '', `# ${r.title}`, ''];
+  const out: string[] = ['---', `title: ${r.title.replace(/\n/g, ' ')}`, `about: ${r.about || 'book'}`, `written: ${r.written}`, ...(r.by ? [`by: ${r.by}`] : []), ...(r.notes ? [`notes: ${r.notes}`] : []), '---', '', `# ${r.title}`, ''];
   if (r.verdict) out.push(`**${r.verdict}**`, '');
   if (r.summary) out.push(r.summary.trim(), '');
   for (const kind of ['working', 'not', 'change'] as const) {
@@ -222,7 +224,7 @@ export function reportEntry(path: string, text: string): ReportEntry {
 /** A report file read back as the tab shows it (as Foreword wrote it, or close: it's the author's file too). */
 export function parseReportFile(path: string, text: string): SavedReport {
   const { fields, body } = frontMatter(text);
-  const r: SavedReport = { path, title: fields.title ?? '', about: fields.about ?? 'book', written: fields.written ?? '', by: fields.by ?? '', verdict: '', summary: '', findings: [], read: '', numbers: null };
+  const r: SavedReport = { path, title: fields.title ?? '', about: fields.about ?? 'book', written: fields.written ?? '', by: fields.by ?? '', ...(fields.notes ? { notes: fields.notes } : {}), verdict: '', summary: '', findings: [], read: '', numbers: null };
   const lines = body.split('\n');
   let section: FindingKind | 'numbers' | 'read' | 'intro' = 'intro';
   let finding: Finding | null = null;

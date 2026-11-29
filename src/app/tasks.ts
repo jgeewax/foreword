@@ -77,6 +77,8 @@ export type TaskNotes = {
   threads?: Partial<Record<AssistantId, TaskThread>>;
   /** Foreword has its chat (tasks.rs), so any assistant can open it. */
   kept?: boolean;
+  /** Conversations Foreword ran for this task, one chapter each, for a report's read (report-read.ts): never tasks of their own. */
+  helpers?: string[];
 };
 
 /** A task's id is its first conversation's, as before tasks could change assistant: what was noted of them is keyed by it. */
@@ -114,9 +116,11 @@ export function mergeTasks(records: readonly TaskRecord[], listed: readonly List
     const t = r.threads?.[assistant];
     if (t) taskOf.set(t.sessionId, r.id);
   }
+  const helpers = new Set(records.flatMap((r) => r.helpers ?? []));
   const shown = new Map<string, ListedConversation>();
   let changed = false;
   for (const c of listed ?? []) {
+    if (helpers.has(c.id)) continue;
     const id = taskOf.get(c.id) ?? c.id;
     if (shown.has(id)) continue;
     const old = byId.get(id);

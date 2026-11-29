@@ -4133,6 +4133,202 @@ async function reportChecks(live: boolean) {
   return out;
 }
 
+/**
+ * A whole-book report's read, chapter by chapter (no model: the assistant's
+ * conversations are stood in for, each chapter's with notes, the report's
+ * with a report): the read's card, the notes going with the message, the
+ * notes saved beside the report, the reading conversations kept out of the
+ * Tasks view, Stop (nothing sent) and Write it now (a report from what's
+ * read). Writes the book's .foreword: scratch copy only.
+ */
+async function reportReadChecks() {
+  const out: Record<string, unknown> = {};
+  const s = studio as any;
+  const agent = s.agent;
+  if (!agent || studio.state.agent.status !== 'ready') return { skipped: 'no assistant running' };
+  const still = document.createElement('style');
+  still.textContent = '*{animation:none!important;transition:none!important}';
+  document.head.append(still);
+  const methods = ['createSession', 'send', 'setInstructions', 'removeInstructions', 'setPermissions', 'cancel', 'efforts', 'replyPermission', 'cancelForm'] as const;
+  const orig = Object.fromEntries(methods.map((m) => [m, agent[m]]));
+  const saved = { mode: studio.state.agent.mode, auto: studio.state.agent.auto };
+  let n = 0;
+  const created: string[] = [];
+  const sent: { id: string; text: string; context: any[] }[] = [];
+  const cancelled: string[] = [];
+  const REPORT = '```report\ntitle: How consistent are my chapters?\nabout: book\nverdict: Read every chapter: the frame holds.\nworking: Same frame\nwhy: All chapters open with goals.\nread: Foreword read every chapter for me.\n```';
+  agent.createSession = async () => {
+    const id = `selftest-read-${++n}`;
+    created.push(id);
+    return id;
+  };
+  for (const m of ['setInstructions', 'removeInstructions', 'setPermissions', 'replyPermission', 'cancelForm'] as const) agent[m] = async () => {};
+  agent.efforts = async () => null;
+  agent.cancel = async (id: string) => {
+    cancelled.push(id);
+    setTimeout(() => s.onAgentEvent({ type: 'turn-finished', sessionId: id, outcome: 'stopped' }), 10);
+  };
+  agent.send = async (id: string, text: string, context: any[]) => {
+    sent.push({ id, text, context });
+    const main = id === studio.state.agent.sessionId;
+    const path = /\(([^)]+\.typ)\) whole/.exec(text)?.[1] ?? '';
+    setTimeout(
+      () => {
+        if (cancelled.includes(id)) return;
+        s.onAgentEvent({ type: 'turn-started', sessionId: id });
+        const body = main ? REPORT : `Here are the notes.\n\n\`\`\`notes\nholds: what ${path} holds\nnot: something thin | ${path}:5\n\`\`\``;
+        s.onAgentEvent({ type: 'text-ended', sessionId: id, messageId: `m-${id}`, ordinal: 0, text: body });
+        s.onAgentEvent({ type: 'turn-finished', sessionId: id, outcome: 'succeeded' });
+      },
+      main ? 300 : 150 + (n % 3) * 80,
+    );
+    return null;
+  };
+  const q = (sel: string) => [...document.querySelectorAll(sel)].map((e) => e.textContent?.trim());
+  try {
+    // The whole read.
+    studio.newSession();
+    await studio.setMode('report');
+    const done = studio.send('How consistent are my chapters?');
+    await waitFor(() => document.querySelector('.reading-card') && (studio.state.agent.reading?.chapters.filter((c) => c.state === 'done').length ?? 0) >= 5, 10000, 'reading card');
+    await sleep(350);
+    out.reading = { title: q('.reading-card .report-card-title'), chips: document.querySelectorAll('.reading-chip').length, read: document.querySelectorAll('.reading-chip.done').length, activity: studio.state.agent.activity?.label, skim: q('.report-skim') };
+    out.snapshotReading = await snap('report-reading');
+    await done;
+    await waitFor(() => studio.state.viewTab === 'view:report' && studio.state.reportTab.report, 15000, 'report');
+    await sleep(400);
+    const mainId = studio.state.agent.sessionId!;
+    const main = sent.find((x) => x.id === mainId);
+    const reminder = (main?.context ?? []).map((c) => c.reminder).find((r: string | undefined) => r?.startsWith('(Foreword, the chapter-by-chapter read'));
+    const user = studio.state.agent.items.find((i) => i.kind === 'user') as any;
+    const report = studio.state.reportTab.report!;
+    const record = (s.taskRecords() as any[]).find((r) => r.id === studio.state.agent.taskId);
+    out.whole = {
+      sessions: created.length,
+      workers: sent.filter((x) => x.id !== mainId).length,
+      firstWorker: sent[0]?.text.slice(0, 160),
+      reminder: reminder?.slice(0, 300),
+      notesSent: (reminder?.match(/<chapter-notes /g) ?? []).length,
+      userRead: user?.read,
+      notesFile: report.notes,
+      notesHead: report.notes ? (await ipc.fsRead(report.notes)).text.split('\n').slice(0, 8) : null,
+      inFiles: !!report.notes && (studio.state.workspace?.files ?? []).includes(report.notes),
+      listedAsReport: studio.state.reportTab.reports.map((r) => r.path),
+      helpers: record?.helpers?.length,
+      tasksWithReadIds: studio.state.agent.tasks.filter((t) => created.includes(t.sessionId ?? '') && t.sessionId !== mainId).length,
+      howItGotHere: q('.report-read .report-quiet'),
+      folded: q('.report-steps-toggle'),
+    };
+    out.snapshotNotes = await snap('report-read-tab');
+
+    // Stop: nothing is sent.
+    studio.newSession();
+    await studio.setMode('report');
+    const before = sent.length;
+    const stopped = studio.send('Look through my table of contents and the chapter layout: what should change?');
+    await waitFor(() => (studio.state.agent.reading?.chapters.filter((c) => c.state === 'done').length ?? 0) >= 4, 10000, 'some read');
+    await studio.cancel();
+    await stopped;
+    await sleep(300);
+    const mainStop = studio.state.agent.sessionId;
+    out.stop = {
+      sentToMain: sent.slice(before).some((x) => x.id === mainStop),
+      running: studio.state.agent.running,
+      reading: studio.state.agent.reading,
+      notice: (studio.state.agent.items.filter((i) => i.kind === 'notice').pop() as any)?.text,
+      cancelledWorkers: cancelled.length,
+    };
+
+    // Write it now: the report from what's read so far.
+    studio.newSession();
+    await studio.setMode('report');
+    const before2 = sent.length;
+    const skimmed = studio.send('What are the strengths and weaknesses of the book?');
+    await waitFor(() => (studio.state.agent.reading?.chapters.filter((c) => c.state === 'done').length ?? 0) >= 6, 10000, 'some read');
+    (document.querySelector('.report-skim') as HTMLButtonElement | null)?.click();
+    await skimmed;
+    await sleep(300);
+    const mainSkim = studio.state.agent.sessionId;
+    const skimMain = sent.slice(before2).find((x) => x.id === mainSkim);
+    const skimNote = (skimMain?.context ?? []).map((c) => c.reminder).find((r: string | undefined) => r?.startsWith('(Foreword, the chapter-by-chapter read'));
+    out.skim = { sent: !!skimMain, cut: /cut short, so skim those/.test(skimNote ?? ''), notes: (skimNote?.match(/<chapter-notes /g) ?? []).length, userRead: (studio.state.agent.items.find((i) => i.kind === 'user') as any)?.read };
+    // A question that names a chapter isn't read chapter by chapter.
+    studio.newSession();
+    await studio.setMode('report');
+    const before3 = created.length;
+    await studio.send("What's working in chapter 3, and what isn't?");
+    await sleep(800);
+    out.oneChapter = { sessions: created.length - before3 };
+  } finally {
+    for (const m of methods) agent[m] = orig[m];
+    still.remove();
+    studio.newSession();
+    if (saved.auto) await studio.setMode('auto');
+    else await studio.setMode(saved.mode);
+  }
+  return out;
+}
+
+/**
+ * A whole-book report with a real assistant (Haiku, to be quick): every
+ * chapter read in a conversation of its own, the notes, the report, and the
+ * reading conversations kept out of the Tasks view. Scratch copy only.
+ */
+async function reportReadLive() {
+  const out: Record<string, unknown> = {};
+  await waitFor(() => studio.state.agent.status === 'ready' && studio.state.agent.model, 60000, 'agent');
+  const was = studio.state.agent.models.find((m) => m.id === studio.state.agent.model?.id && m.providerID === studio.state.agent.model?.providerID);
+  const haiku = studio.state.agent.models.find((m) => m.id === 'haiku');
+  if (haiku) await studio.selectModel(haiku);
+  studio.newSession();
+  await studio.setMode('report');
+  const started = Date.now();
+  let peak = 0;
+  let firstNotes = 0;
+  const watch = window.setInterval(() => {
+    const r = studio.state.agent.reading;
+    if (!r) return;
+    peak = Math.max(peak, r.chapters.filter((c) => c.state === 'reading').length);
+    if (!firstNotes && r.chapters.some((c) => c.state === 'done')) firstNotes = Date.now() - started;
+  }, 500);
+  try {
+    await studio.send('How consistent are my chapters? Do they use similar numbers of code blocks and figures, and do they have a similar structure?');
+    await sleep(1000);
+    await waitFor(() => !studio.state.agent.running, 1_500_000, 'live read').catch(() => {});
+    await sleep(2500);
+  } finally {
+    window.clearInterval(watch);
+  }
+  const items = studio.state.agent.items;
+  const user = items.find((i) => i.kind === 'user') as any;
+  const reply = [...items].reverse().find((i) => i.kind === 'assistant' && /```report/.test((i as any).text)) as any;
+  const report = studio.state.reportTab.report;
+  const notes = report?.notes ? (await ipc.fsRead(report.notes).catch(() => ({ text: '' }))).text : '';
+  await studio.loadTasks();
+  const record = ((studio as any).taskRecords() as any[]).find((r) => r.id === studio.state.agent.taskId);
+  out.result = {
+    seconds: Math.round((Date.now() - started) / 1000),
+    firstNotesSeconds: Math.round(firstNotes / 1000),
+    peakAtOnce: peak,
+    model: studio.state.agent.model,
+    read: user?.read,
+    saved: reply?.report ?? null,
+    notesFile: report?.notes ?? null,
+    notesChapters: (notes.match(/^## /gm) ?? []).length,
+    notRead: (notes.match(/_Not read\._/g) ?? []).length,
+    notesSample: notes.split('\n## ').slice(1, 3).map((x) => x.slice(0, 700)),
+    helpers: record?.helpers?.length ?? 0,
+    helperTasks: studio.state.agent.tasks.filter((t) => (record?.helpers ?? []).includes(t.sessionId)).length,
+    tools: items.filter((i) => i.kind === 'tool').map((i) => `${(i as any).name} → ${(i as any).status}`),
+    report: report && { title: report.title, verdict: report.verdict, read: report.read, findings: report.findings.map((f) => `${f.kind}: ${f.title} [${f.at.map((p) => p.place).join(', ')}]`) },
+    text: reply ? null : ((items.filter((i) => i.kind === 'assistant').pop() as any)?.text ?? '').slice(0, 1200),
+    notices: items.filter((i) => i.kind === 'notice').map((i) => (i as any).text),
+  };
+  out.snapshot = await snap('report-read-live');
+  if (was) await studio.selectModel(was);
+  return out;
+}
+
 async function snap(name: string, target: 'main' | 'preview' = 'main') {
   try {
     return await ipc.previewSnapshot(name, target);
@@ -13244,6 +13440,14 @@ export async function runSelftest(launch: LaunchOptions) {
     if (launch.selftestEdits && want('todotab')) {
       log('todotab');
       result.todotab = await todoTabChecks();
+    }
+    if (launch.selftestEdits && launch.selftestAgent && want('reportreadlive')) {
+      log('reportreadlive');
+      result.reportreadlive = await reportReadLive();
+    }
+    if (launch.selftestEdits && want('reportread')) {
+      log('reportread');
+      result.reportread = await reportReadChecks();
     }
     if (launch.selftestEdits && want('report')) {
       log('report');

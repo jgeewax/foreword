@@ -51,6 +51,13 @@ describe('the report file', () => {
     expect(parseReportFile(REPORT.path, text)).toEqual(REPORT);
   });
 
+  it('says where the chapters’ notes are, when the whole book was read', () => {
+    const withNotes = { ...REPORT, notes: '.foreword/reports/2026-11-29-how-consistent-are-my-chapters.notes.md' };
+    const text = reportMarkdown(withNotes);
+    expect(text).toContain('by: Claude Code · Sonnet 4.6\nnotes: .foreword/reports/2026-11-29-how-consistent-are-my-chapters.notes.md\n---');
+    expect(parseReportFile(REPORT.path, text)).toEqual(withNotes);
+  });
+
   it('is Markdown a person can read: front matter, the verdict, the findings, the numbers', () => {
     const text = reportMarkdown(REPORT);
     expect(text.startsWith('---\ntitle: How consistent are my chapters?\nabout: ch/a.typ, ch/b.typ\nwritten: 2026-11-29T09:15\nby: Claude Code · Sonnet 4.6\n---\n\n# How consistent are my chapters?\n\n**Alike in frame')).toBe(true);
@@ -105,6 +112,7 @@ describe('reportPath', () => {
     expect(writtenStamp(d)).toBe('2026-11-29T09:05');
     expect(isReportFile('.foreword/reports/a.md')).toBe(true);
     expect(isReportFile('.foreword/review.json')).toBe(false);
+    expect(isReportFile('.foreword/reports/a.notes.md')).toBe(false);
   });
 });
 

@@ -5656,9 +5656,7 @@ no cards and no buttons.
   (`#listing(caption: […])[```python`) turned the outline's raw-block tracking
   inside out, so the Contents view and the path bar lost every heading of
   chapter 19 after it (3 of its 13 sections).
-- **Not yet:** the chapter-by-chapter read for the whole book (one pass per
-  chapter run by Foreword, notes, then the report). Until then a whole-book
-  report rests on the counts, the headings and what the assistant reads.
+- **Then:** the chapter-by-chapter read for the whole book, below.
 - **Eval** (headless `claude -p` with the app's system prompt for Claude Code
   in Report mode, read-only tools and Foreword's own over MCP with the real
   book_profile, on a copy of the 745-page test book; the four questions as
@@ -5684,6 +5682,56 @@ no cards and no buttons.
   shows the numbers now and its starters, and pictures in both themes.
   `reportlive`: a real Report turn with Claude Code (Sonnet 5.5, low effort)
   called book_profile and the report was saved and shown, in 20 s.
+
+### A whole-book report reads every chapter (2026-11-29)
+
+- **Why:** the author's answer to the Reports mockup: a report on the whole
+  book reads every chapter by default. One conversation can't: the test book
+  is ~187,000 words, and an assistant left to it reads three chapters and
+  rests the rest on the counts.
+- **How** (report-read.ts, studio.ts `readBook`): a message in Report mode
+  that's about the book as a whole (its chapters, parts, contents, structure,
+  how consistent it is) and names no chapter has Foreword read each chapter
+  first, in a conversation of its own with the same assistant, model and
+  effort, read-only, three at a time. Each gets a short brief (read the
+  chapter whole, reply with a ```notes block: what it holds, how it opens and
+  ends, its shape, what works and what doesn't for the question, each with a
+  line) and the question. Their events go to the read, not the chat; a
+  permission they ask for is refused and a question goes unanswered; one that
+  takes over 8 minutes is given up. When they're done, every chapter's notes
+  go with the author's message as a note from Foreword (it starts like a
+  mode's reminder, so a conversation opened again shows the author's words
+  without it), and the report is written from them, the counts and what the
+  assistant checks itself. Since Foreword runs the conversations, any
+  assistant can do it. Once a conversation (its notes are in the
+  assistant's context after that), and again with Run again.
+- **In the chat:** the report's card is a reading card until the read is
+  over: a chip per chapter (read, being read, to come), "6 of 25 chapters
+  read, 3 being read", and Write it now (the report from what's read, the
+  rest marked as cut short for the assistant to skim). Stop stops it and
+  sends nothing. The steps' fold says "all 25 chapters read one by one".
+- **Kept:** the notes beside the report (`<report>.notes.md`, a section per
+  chapter, "Not read" where one wasn't), named in the report's front matter
+  and linked from How it got here; not listed as a report.
+- **Kept out of the Tasks view:** every conversation an assistant has in the
+  book became a task, so the reading ones are recorded on the task that asked
+  (`helpers`) and skipped.
+- **Verified:** unit tests (report-read: the brief, the notes, the note
+  that goes with the message, which questions read the whole book; the Tasks
+  merge leaving the reading conversations out; the report's `notes:`), the
+  suite and typecheck. Self-test `reportread`, with the assistant's
+  conversations stood in for: 26 conversations for a 25-chapter book (25
+  reading, one writing), all 25 chapters' notes sent with the message, the
+  notes file beside the report and linked, none of the reading conversations
+  in Tasks; Stop after four chapters cancelled the six at work and sent
+  nothing; Write it now after six sent those six, the rest marked cut short; a
+  question about chapter 3 started no read. `reportreadlive`, with Claude
+  Code on Haiku on the 745-page test book: all 25 chapters read, three at a
+  time, the first notes after 31 s, the report after 417 s, with every
+  chapter's notes kept beside it, and the 25 reading conversations recorded on
+  the task and absent from Tasks. The report's writer checked a note against
+  the text and said so ("the exercise calls in chapter 11 … come to 7 rather
+  than the six in Foreword's note").
 
 ### Open questions
 

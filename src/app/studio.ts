@@ -67,7 +67,8 @@ import { fileTabs, GIT_TAB, GUIDE_TAB, HISTORY_FILE_TAB, HISTORY_TAB, isViewTab,
 import { profileBook, type BookProfile } from './book-profile';
 import { findingMessage, isReportFile, parseReportFile, reportEntry, reportMarkdown, reportNumbers, reportPath, withTodoAt, writtenStamp, REPORTS_DIR, type ReportEntry, type ReportNumbers, type SavedReport } from './reports';
 import { hasReport, reportOf, type Finding, type ReportNext } from '../services/agent/report-block';
-import { againMessage } from '../services/agent/report-mode';
+import { againMessage, isAgainMessage } from '../services/agent/report-mode';
+import { NOTES_INSTRUCTIONS, notesMarkdown, notesMessage, notesOf, readReminder, wantsWholeBookRead, type BookRead, type ChapterRead } from '../services/agent/report-read';
 import { todoKey, type BookChapter, type TodoRef, type TodoScope } from './todo-tab';
 import { bookFolder, type BookLocation, PAPER_TEMPLATES, paperExtras, paperSetupMessage, TEMPLATES, templateFiles, typstLength } from '../templates';
 import { SAMPLES, SAMPLES_FOLDER } from '../samples';
@@ -205,6 +206,8 @@ export type ChatItem =
       picked?: string;
       /** The History version of what the turn changed (null: it changed nothing). */
       version?: string | null;
+      /** A whole-book report's read before it: how many chapters, how many were read, and whether the author cut it short. */
+      read?: { chapters: number; read: number; skimmed?: boolean };
     }
   | {
       kind: 'assistant';
@@ -500,6 +503,8 @@ export type StudioState = {
     queued: QueuedMessage[];
     /** Other conversations still at work, or waiting on the author, while another is shown. */
     background: Record<string, BackgroundTask>;
+    /** A whole-book report's read, chapter by chapter, before its message goes (report-read.ts); null when none runs. */
+    reading: BookRead | null;
     /** The last turn was stopped or failed: it can be resumed (with the model chosen now). */
     stopped: boolean;
   };
@@ -665,6 +670,7 @@ const initialState: StudioState = {
     activity: null,
     queued: [],
     background: {},
+    reading: null,
     stopped: false,
   },
   perf: { input: { p50: null, p95: null, n: 0 }, preview: { p50: null, p95: null, n: 0 } },
@@ -746,6 +752,10 @@ const AI_EDIT_VERSIONS = 12;
 /** How many of the book's conversations the Tasks view lists, and how many Foreword remembers things about. */
 const TASK_LIMIT = 500;
 const TASK_RECORDS = 1000;
+/** A whole-book report's read: how many chapters at once, how long one may take, and how few chapters a book can have for it. */
+const READ_LANES = 3;
+const READ_TIMEOUT = 8 * 60_000;
+const READ_AT_LEAST = 3;
 
 /** A picture or PDF named in the text (⌘-click): an empty model stands in for it, since Monaco only links to one. */
 const VIEWER_SCHEME = 'foreword-viewer';
@@ -2799,9 +2809,13 @@ export class Studio {
       const { writing: _writing, ...written } = draft;
       const path = reportPath(title, now, this.state.workspace?.files ?? []);
       const report: SavedReport = { ...written, title, path, written: writtenStamp(now), by, numbers: profile ? reportNumbers(profile, draft.about) : null };
+      // The chapters' notes from a read before it, beside it.
+      const read = asked ? this.readNotes.get(asked.id) : undefined;
+      if (read) report.notes = path.replace(/\.md$/, '.notes.md');
       try {
         await ipc.fsMkdir(REPORTS_DIR).catch(() => {});
         await ipc.fsWrite(path, reportMarkdown(report), null);
+        if (read && report.notes) await ipc.fsWrite(report.notes, notesMarkdown(title, read), (await ipc.fsHash(report.notes).catch(() => null)) ?? null);
       } catch (e) {
         this.toast(`Couldn't save the report: ${errorMessage(e)}`, 'error');
         return null;
@@ -2871,6 +2885,104 @@ export class Studio {
     if (next?.to === 'todo') return this.findingTodo(finding, next.text);
     this.events.emit('show-agent-pane');
     await this.sendIn(next?.to ?? 'discuss', findingMessage(r, finding, next));
+  }
+
+  // ---- The whole book read chapter by chapter, for a report (report-read.ts) -----------------
+
+  /** Conversations reading a chapter each, and what to do with their events. */
+  private readers = new Map<string, (e: AgentEvent) => void>();
+  /** The read running now: stop it ('skim': the report is written from what's read; 'stop': nothing is sent). */
+  private readStop: ((how: 'skim' | 'stop') => void) | null = null;
+  /** A read's notes, by the message they went with, until its report is saved beside them. */
+  private readNotes = new Map<string, BookRead>();
+
+  /** "Write it now": the read stops, and the report is written from the chapters read so far. */
+  skimRead() {
+    this.readStop?.('skim');
+  }
+
+  /**
+   * Each chapter read on its own, a few at a time, in conversations of their
+   * own with the same assistant, model and effort, read-only, kept out of the
+   * Tasks view: the notes to send with the message (null: no read, the book
+   * has too few chapters), or 'stopped' when the author stopped it.
+   */
+  private async readBook(question: string, userId: string): Promise<string | 'stopped' | null> {
+    const agent = this.agent;
+    const profile = await this.bookProfile().catch(() => null);
+    if (!agent || !profile || profile.chapters.length < READ_AT_LEAST) return null;
+    const { sessionId: shown, taskId, model, effort } = this.state.agent;
+    const read: BookRead = { question, chapters: profile.chapters.map((c): ChapterRead => ({ path: c.path, number: c.number, title: c.title, state: 'waiting' })), state: 'reading', started: Date.now() };
+    const here = () => this.state.agent.sessionId === shown;
+    const publish = () => {
+      if (!here()) return;
+      const done = read.chapters.filter((c) => c.state === 'done' || c.state === 'failed').length;
+      this.setAgent({ reading: { ...read, chapters: read.chapters.map((c) => ({ ...c })) }, activity: { phase: 'tool', since: read.started, phaseSince: read.started, label: `Reading the book chapter by chapter: ${done} of ${read.chapters.length}` } });
+    };
+    const sessions = new Set<string>();
+    let how: 'skim' | 'stop' | null = null;
+    this.readStop = (h) => {
+      how ??= h;
+      for (const s of sessions) void agent.cancel(s).catch(() => {});
+    };
+    const entries: [string, string][] = [...this.instructionEntries().filter(([k]) => k === INSTRUCTIONS_KEY), [MODE_INSTRUCTIONS_KEY, NOTES_INSTRUCTIONS]];
+    const one = async (c: ChapterRead) => {
+      c.state = 'reading';
+      publish();
+      let sessionId: string | null = null;
+      try {
+        sessionId = await agent.createSession(model, { permissions: this.state.settings.permissions, readOnly: true, rules: this.authorRules(taskId), effort, instructions: entries });
+        const id = sessionId;
+        sessions.add(id);
+        // Its own conversation, but never a task of its own.
+        if (taskId) this.updateTaskRecord(taskId, (r) => ({ helpers: [...(r.helpers ?? []), id].slice(-500) }));
+        const texts: string[] = [];
+        const finished = new Promise<boolean>((resolve) => {
+          const timer = window.setTimeout(() => resolve(false), READ_TIMEOUT);
+          this.readers.set(id, (e) => {
+            if (e.type === 'text-ended') texts.push(e.text);
+            // It may only read: anything else is refused, and a question goes unanswered.
+            else if (e.type === 'permission-asked') void agent.replyPermission(id, e.requestId, 'reject').catch(() => {});
+            else if (e.type === 'form-asked') void agent.cancelForm(id, e.form.id).catch(() => {});
+            else if (e.type === 'turn-finished') {
+              window.clearTimeout(timer);
+              resolve(e.outcome === 'succeeded');
+            }
+          });
+        });
+        for (const [key, text] of entries) await agent.setInstructions(id, key, text);
+        if (how) throw new Error('stopped');
+        await agent.send(id, notesMessage(question, c), []);
+        const notes = (await finished) && !how ? notesOf(texts.join('\n\n')) : '';
+        c.state = notes ? 'done' : 'failed';
+        if (notes) c.notes = notes;
+      } catch {
+        c.state = 'failed';
+      } finally {
+        if (sessionId) {
+          this.readers.delete(sessionId);
+          sessions.delete(sessionId);
+          if (c.state !== 'done') void agent.cancel(sessionId).catch(() => {});
+        }
+        publish();
+      }
+    };
+    let next = 0;
+    const lane = async () => {
+      while (!how && next < read.chapters.length) await one(read.chapters[next++]);
+    };
+    publish();
+    await Promise.all(Array.from({ length: READ_LANES }, lane));
+    this.readStop = null;
+    // Left unread by a stop, or failed: not read.
+    for (const c of read.chapters) if (c.state !== 'done') c.state = 'failed';
+    read.state = how === 'stop' ? 'stopped' : how === 'skim' ? 'skimmed' : 'done';
+    const count = read.chapters.filter((c) => c.state === 'done').length;
+    this.readNotes.set(userId, read);
+    if (this.readNotes.size > 10) this.readNotes.delete(this.readNotes.keys().next().value!);
+    this.updateItem(userId, (it) => (it.kind === 'user' ? { ...it, read: { chapters: read.chapters.length, read: count, ...(how === 'skim' && { skimmed: true }) } } : it));
+    if (here()) this.setAgent({ reading: null, activity: { phase: 'sending', since: Date.now() } });
+    return how === 'stop' ? 'stopped' : readReminder(read);
   }
 
   /** A TODO for a finding, on the line before its first place (undoable in the editor). */
@@ -6969,6 +7081,16 @@ export class Studio {
       }
       // A brief that goes with this message, out of sight (the style guide's draft).
       if (this.pendingBrief) await agent.setInstructions(sessionId, this.pendingBrief.key, this.pendingBrief.text);
+      // A report on the whole book: each chapter read on its own first, and their notes go with the message (once a conversation, or again with Run Again).
+      if (state.mode === 'report' && wantsWholeBookRead(text) && (isAgainMessage(text) || !state.items.some((it) => it.kind === 'user' && it.read))) {
+        const notes = await this.readBook(text, userId);
+        if (notes === 'stopped') {
+          this.setAgent({ running: false, activity: null });
+          this.pushItem({ kind: 'notice', id: uid('n'), tone: 'info', text: 'Stopped while the chapters were being read: nothing was sent, so there’s no report.' });
+          return true;
+        }
+        if (notes) context.push({ reminder: notes });
+      }
       await agent.send(sessionId, text, context);
       if (this.handover === handover) this.handover = null;
       // For the Tasks view: the mode, the goal (the author's first message, as the chat shows it), how many messages, and who has it now.
@@ -7174,6 +7296,8 @@ export class Studio {
   }
 
   async cancel() {
+    // Reading the book for a report: the read stops, and nothing is sent.
+    if (this.readStop) return this.readStop('stop');
     const { sessionId } = this.state.agent;
     if (!sessionId || !this.agent) return;
     try {
@@ -7791,6 +7915,9 @@ export class Studio {
       this.setAgent({ connection: e.status });
       return;
     }
+    // A conversation reading one chapter for a report: the read's own.
+    const reader = this.readers.get(e.sessionId);
+    if (reader) return reader(e);
     if (e.type === 'permission-asked' && this.answerForAuthor(e)) return;
     if (e.sessionId !== this.state.agent.sessionId) return this.backgroundEvent(e);
     switch (e.type) {
