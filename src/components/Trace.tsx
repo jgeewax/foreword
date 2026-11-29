@@ -25,7 +25,7 @@ import { modeConfig, withoutModeOffer, type AgentMode } from '../services/agent/
 import { answerOf, answerText as answerPlainText, markedTerms, markPieces, proseAndCharts, quoteOf, withoutAnswerBlocks, type AnswerChange, type AnswerPlace, type AskAnswer, type Sure } from '../services/agent/ask-answer';
 import { parseOptions, withoutAnchor } from '../services/agent/options-mode';
 import { hasReport, reportOf, reportText, withoutReport, type ReportDraft } from '../services/agent/report-block';
-import type { BookRead, ChapterRead } from '../services/agent/report-read';
+import { aboutTime, READ_LANES, readFraction, readSecondsLeft, type BookRead, type ChapterRead } from '../services/agent/report-read';
 import { answerText, questionText, splitQuestions } from '../services/agent/questions';
 import { AssistantMark } from './AssistantSettings';
 import { AttachedFiles, filesBelow, MentionText } from './AttachedFiles';
@@ -1882,41 +1882,81 @@ function ReportTurn({ turn, last, running, onFold, item }: TurnProps & { item: A
   );
 }
 
-const READ_WORDS: Record<ChapterRead['state'], string> = { waiting: 'not read yet', reading: 'being read', done: 'read', failed: 'not read' };
+/** A chapter's chip, in words: where its reader has got, and how long it's taken. */
+function chipTitle(c: ChapterRead, now: number): string {
+  const name = `${c.number !== null ? `Chapter ${c.number}, ` : ''}${c.title}`;
+  const secs = (to: number) => `${Math.max(1, Math.round((to - (c.started ?? to)) / 1000))} s`;
+  if (c.state === 'done') return `${name}: read in ${secs(c.ended ?? now)}`;
+  if (c.state === 'failed') return `${name}: not read`;
+  if (c.state === 'waiting') return `${name}: to come`;
+  const part = c.writing ? 'writing its notes' : c.seen && c.lines ? `${Math.min(100, Math.round((c.seen / c.lines) * 100))}% read` : 'starting';
+  return `${name}: ${part}, ${secs(now)}`;
+}
+
+const clockOf = (ms: number) => {
+  const s = Math.max(0, Math.round(ms / 1000));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+};
 
 /**
- * A whole-book report's read, before the report: a chip per chapter (read,
- * being read, to come), and Write it now, for a report from what's read so
- * far. Stop (the message box's) stops it, and nothing is sent.
+ * A whole-book report's read, before the report: how long it's been and
+ * about how long is left, a bar for how far it is, a chip per chapter that
+ * fills as its reader reads it, what reads and what writes, and Write it now,
+ * for a report from what's read so far. Stop (the message box's) stops it,
+ * and nothing is sent.
  */
 function ReadingCard({ reading }: { reading: BookRead }) {
+  const now = useNow(true, 1000);
   const who = useStore(studio.store, (s) => ASSISTANT_NAMES[s.settings.assistant]);
+  const writer = useStore(studio.store, (s) => (s.agent.model ? (s.agent.models.find((m) => m.id === s.agent.model!.id && m.providerID === s.agent.model!.providerID)?.name ?? s.agent.model.id) : null));
   const done = reading.chapters.filter((c) => c.state === 'done').length;
-  const now = reading.chapters.filter((c) => c.state === 'reading').length;
+  const at = reading.chapters.filter((c) => c.state === 'reading').length;
+  const left = readSecondsLeft(reading, now);
+  const fraction = readFraction(reading, now);
+  const reader = reading.reader;
   return (
     <section className="report-card live reading-card" aria-label="Reading the book chapter by chapter">
       <div className="report-card-kicker">
         <Icon name="report" size={13} />
         Report
         <span className="report-card-state">reading the book chapter by chapter</span>
+        <span className="spacer" />
+        <span className="reading-clock" title="How long it’s been reading">
+          {clockOf(now - reading.started)}
+        </span>
       </div>
       <div className="report-card-title">
-        {done} of {reading.chapters.length} chapters read{now ? `, ${now} being read` : ''}
+        {done} of {reading.chapters.length} chapters read
+        <span className="reading-left">{left != null ? ` · ${aboutTime(left)} left` : at ? ' · how long it takes shows after the first chapters' : ''}</span>
+      </div>
+      <div className="reading-bar" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(fraction * 100)} title={`${Math.round(fraction * 100)}% of the book’s words`}>
+        <span style={{ width: `${fraction * 100}%` }} />
       </div>
       <div className="reading-chips" role="list">
         {reading.chapters.map((c) => (
-          <span key={c.path} role="listitem" className={`reading-chip ${c.state}`} title={`${c.number !== null ? `Chapter ${c.number}, ` : ''}${c.title}: ${READ_WORDS[c.state]}`}>
+          <span
+            key={c.path}
+            role="listitem"
+            className={`reading-chip ${c.state}${c.writing ? ' writing' : ''}`}
+            title={chipTitle(c, now)}
+            style={c.state === 'reading' ? ({ '--p': `${Math.round(Math.min(1, c.writing ? 1 : c.lines && c.seen ? c.seen / c.lines : 0) * 100)}%` } as CSSProperties) : undefined}
+          >
             {c.number ?? '·'}
           </span>
         ))}
       </div>
       <div className="report-card-note">
-        {who} reads each chapter on its own, a few at a time, and notes what it finds; then it writes the report from the notes and Foreword’s counts. Stop sends nothing.
+        {who} reads each chapter on its own, {READ_LANES} at a time{reader ? `, with ${reader.model}${reader.effort ? ` at ${reader.effort.toLowerCase()} effort` : ''}` : ''}; then {writer ?? 'it'} writes the report from their notes and Foreword’s counts
+        {reading.writer ? `, at ${reading.writer.toLowerCase()} effort` : ''}.{' '}
+        <button className="link" title="What reads the chapters, and how hard the report is thought about: Settings ▸ Assistant" onClick={() => studio.openSettings('assistant')}>
+          Change
+        </button>
       </div>
       <div className="report-card-ways">
         <button className="report-skim" disabled={!done} title="Stop reading, and write the report from the chapters read so far" onClick={() => studio.skimRead()}>
           Write it now
         </button>
+        <span className="report-card-file">Stop sends nothing.</span>
       </div>
     </section>
   );

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { REMINDER_START } from './message-context';
-import { notesMarkdown, notesMessage, notesOf, readReminder, wantsWholeBookRead, type ChapterRead } from './report-read';
+import { aboutTime, fastModel, notesMarkdown, notesMessage, notesOf, readFraction, readRate, readReminder, readSecondsLeft, wantsWholeBookRead, type BookRead, type ChapterRead } from './report-read';
+import type { ModelInfo } from './types';
 
 const CHAPTERS: ChapterRead[] = [
   { path: 'ch/a.typ', number: 1, title: 'Alpha', state: 'done', notes: 'holds: vectors\nnot: thin | ch/a.typ:4' },
@@ -56,5 +57,55 @@ describe('a whole-book question', () => {
     ['why do you say that?', false],
   ])('“%s”: %s', (text, whole) => {
     expect(wantsWholeBookRead(text)).toBe(whole);
+  });
+});
+
+describe('what reads the chapters', () => {
+  const model = (id: string, name = id, supportsTools = true): ModelInfo => ({ providerID: 'claude', id, name, supportsTools }) as ModelInfo;
+  it('is the assistant’s faster model when it has one', () => {
+    expect(fastModel([model('opus'), model('sonnet'), model('haiku', 'Haiku 4.5')], { providerID: 'claude', id: 'sonnet' })?.id).toBe('haiku');
+    expect(fastModel([model('gpt-6'), model('gpt-6-mini')], null)?.id).toBe('gpt-6-mini');
+    expect(fastModel([model('gemini-3-pro'), model('gemini-3-flash')], null)?.id).toBe('gemini-3-flash');
+    expect(fastModel([model('gpt-6-astra'), model('gpt-6-luna', 'GPT-6 Luna')], null)?.id).toBe('gpt-6-luna');
+  });
+
+  it('is none when the conversation is on it already, or there’s none, or it can’t use tools', () => {
+    expect(fastModel([model('sonnet'), model('haiku')], { providerID: 'claude', id: 'haiku' })).toBeNull();
+    expect(fastModel([model('sonnet'), model('opus')], null)).toBeNull();
+    expect(fastModel([model('haiku', 'Haiku', false)], null)).toBeNull();
+  });
+});
+
+describe('how far the read has got, and how long it has left', () => {
+  const t0 = 1_000_000;
+  const read = (chapters: Partial<ChapterRead>[], rate?: number): Pick<BookRead, 'chapters' | 'rate'> => ({
+    chapters: chapters.map((c, i) => ({ path: `c${i}.typ`, number: i + 1, title: `C${i}`, state: 'waiting', words: 6000, ...c })),
+    ...(rate ? { rate } : {}),
+  });
+
+  it('measures each reader’s speed from the chapters done', () => {
+    expect(readRate(read([{ state: 'done', words: 6000, started: t0, ended: t0 + 60_000 }, { state: 'done', words: 3000, started: t0, ended: t0 + 30_000 }]))).toBe(100);
+    expect(readRate(read([{ state: 'reading', started: t0 }]))).toBeNull();
+  });
+
+  it('works out what’s left with three readers at a time, from the speed so far or an earlier read’s', () => {
+    // 100 words a second: 60 s a chapter. Three reading (30 s in), three waiting: 30 s, then 60 s more.
+    const r = read([{ state: 'done', started: t0 - 60_000, ended: t0 }, { state: 'reading', started: t0 }, { state: 'reading', started: t0 }, { state: 'reading', started: t0 }, {}, {}, {}]);
+    expect(readSecondsLeft(r, t0 + 30_000)).toBe(90);
+    expect(readSecondsLeft(read([{ state: 'reading', started: t0 }, {}]), t0)).toBeNull();
+    expect(readSecondsLeft(read([{ state: 'reading', started: t0 }, {}], 200), t0)).toBe(30);
+    expect(readSecondsLeft(read([{ state: 'done', started: t0 - 60_000, ended: t0 }]), t0)).toBe(0);
+  });
+
+  it('says how far it is by words, a chapter being read at most most of the way', () => {
+    expect(readFraction(read([{ state: 'done' }, {}]), t0)).toBe(0.5);
+    expect(readFraction(read([{ state: 'reading', lines: 100, seen: 100, started: t0 }, {}]), t0)).toBeCloseTo(0.4);
+    expect(readFraction(read([{ state: 'reading', started: t0 }, {}], 100), t0 + 600_000)).toBeCloseTo(0.45);
+  });
+
+  it('says the time left as people do', () => {
+    expect(aboutTime(20)).toBe('under a minute');
+    expect(aboutTime(70)).toBe('about a minute');
+    expect(aboutTime(250)).toBe('about 4 min');
   });
 });

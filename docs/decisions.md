@@ -5733,6 +5733,48 @@ no cards and no buttons.
   the text and said so ("the exercise calls in chapter 11 … come to 7 rather
   than the six in Foreword's note").
 
+### A whole-book read: how far, how long, and what reads (2026-11-29)
+
+- **Asked for:** "do we have really good progress indicating for this?
+  esitmates? can we offer the ability to use simpler models or lower thinking
+  effort on the individual chapter reads and then longer htinking on the final
+  summary ?" The reading card had a chip per chapter and a count, no time, no
+  sense of how far a chapter was, and every chapter was read on the
+  conversation's model and effort.
+- **Progress:** the card has the time it's been reading, "8 of 25 chapters
+  read · about 4 min left", a bar for how far it is by words, and chips that
+  fill as their reader reads (the chapter's lines its reads have covered,
+  from their output, against the chapter's lines) and pulse while it writes
+  its notes; a chip's tooltip says where it's got and how long it took. The
+  estimate (report-read.ts `readSecondsLeft`) runs the chapters left through
+  three readers at the speed measured so far, in words a second each, less
+  what each reader has been at; before the first chapter is done it uses the
+  speed of the last read on the same model and effort (kept in the page's
+  storage), else it says it'll show after the first chapters. Only OpenCode
+  reports cost, so there's no cost on the card.
+- **What reads, and how hard** (Settings ▸ Assistant ▸ Reports on the whole
+  book; also `change_settings`): Read each chapter with a faster model (the
+  assistant's Haiku, Flash, Mini, Luna…: `fastModel`), the conversation's, or
+  always a model named; Reading at an effort, or the conversation's; Writing
+  the report at an effort, or the conversation's. Defaults: the faster model
+  at low effort, the report at high, as asked. An effort a model doesn't have
+  leaves it at its own; the report's is set for its turn and the
+  conversation's put back when the turn ends. The card says what's in use
+  ("with Haiku at low effort; then Sonnet writes the report … at high
+  effort") with Change, which opens that page.
+- **Verified:** unit tests (the faster model for Claude, Codex, Gemini and
+  their kind, and none when the conversation is on it; the speed, the time
+  left with three readers, how far by words; the settings and their tool
+  labels), the suite and typecheck. Self-test `reportread`: the chips fill
+  and pulse while notes are written, the bar, the clock, "6 of 25 chapters
+  read · under a minute left", Haiku named as the reader. `reportreadlive` on
+  the test book with Claude Code as set up by default (Sonnet 5.5 at low
+  effort): each chapter read by Haiku 5.5 at low effort, three at a time; the
+  report written at high effort and the conversation back at low after its
+  turn; 253 s in all (417 s when Haiku read at its own effort). The estimate
+  held: "about 3 min left" with 3 chapters read, "about a minute" at 15,
+  "under a minute" at 22.
+
 ### Open questions
 
 - Release-build numbers, and real keyboard input (the self-test types through

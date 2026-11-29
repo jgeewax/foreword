@@ -140,6 +140,17 @@ const PREFERENCES: Record<string, { about: string; values: string; schema: Recor
   spellingLanguage: { about: 'The language of books whose Typst doesn’t set one ("en-GB"); "" for the Mac’s.', values: 'a language tag such as en-US, en-GB, fr, de, or ""', schema: { type: 'string', pattern: '^([a-z]{2,3}(-[A-Z]{2})?)?$' } },
   checkForUpdates: { about: 'Look for a new version of Foreword when it starts.', values: 'true, false', schema: { type: 'boolean' } },
   zoom: { about: 'The size of the whole window’s text and controls (1 is 100%).', values: ZOOM_STEPS.join(', '), schema: { type: 'number', minimum: ZOOM_STEPS[0], maximum: ZOOM_STEPS[ZOOM_STEPS.length - 1] } },
+  reportReadModel: {
+    about: 'What reads each chapter of a whole-book report, each on its own before the report is written: fast (a faster model of the assistant\'s, such as Haiku), same (the conversation\'s model), or a model\'s id (list_models).',
+    values: 'fast, same, or a model id',
+    schema: { type: 'string' },
+  },
+  reportReadEffort: { about: 'The effort each chapter of a whole-book report is read at (a model without it uses its own), or same for the conversation\'s.', values: 'same, minimal, low, medium, high, xhigh, max', schema: { type: 'string' } },
+  reportWriteEffort: {
+    about: 'The effort a whole-book report itself is written at, for that turn only, or same for the conversation\'s.',
+    values: 'same, minimal, low, medium, high, xhigh, max',
+    schema: { type: 'string' },
+  },
   agentStyle: {
     about: `How you talk with the author in the chat, in every book (not how you write the book): ${AGENT_STYLES.map((s) => `${s.id} (${s.detail.replace(/’/g, "'")})`).join('; ')}. Change it when the author asks you to talk another way from now on ("be more concise"); it takes effect with their next message. For one book in their own words, ${AGENT_STYLE_FILE} in its folder adds to it.`,
     values: AGENT_STYLES.map((s) => s.id).join(', '),

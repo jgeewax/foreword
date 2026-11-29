@@ -262,6 +262,9 @@ const PREFERENCE_WORDS: Record<string, (v: unknown) => string> = {
   checkForUpdates: (v) => `checking for updates ${v ? 'on' : 'off'}`,
   zoom: (v) => `zoom ${Math.round(Number(v) * 100)}%`,
   agentStyle: (v) => (isAgentStyle(v) ? `talking with you: ${agentStyleInfo(v).label}` : 'how it talks with you'),
+  reportReadModel: (v) => `a whole-book report's chapters read with ${v === 'fast' ? 'a faster model' : v === 'same' ? 'the conversation’s model' : String(v)}`,
+  reportReadEffort: (v) => `chapters read at ${v === 'same' ? 'the conversation’s effort' : `${String(v)} effort`}`,
+  reportWriteEffort: (v) => `the report written at ${v === 'same' ? 'the conversation’s effort' : `${String(v)} effort`}`,
 };
 
 /** Foreword's own tools that change something, completing "The assistant wants to …" (what, exactly, is in the row above). */

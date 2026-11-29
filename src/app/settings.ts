@@ -101,6 +101,15 @@ export type AppSettings = {
   optionCount: number;
   /** How the assistant talks with the author, in every book (agent-style.ts); a book's AGENT_STYLE.md adds to it. */
   agentStyle: AgentStyle;
+  /**
+   * A report on the whole book, read chapter by chapter (report-read.ts): what
+   * reads each chapter ('fast': a faster model of the assistant's, 'same': the
+   * conversation's, or a model's id), at what effort ('same': the
+   * conversation's), and the effort the report itself is written at.
+   */
+  reportReadModel: string;
+  reportReadEffort: string;
+  reportWriteEffort: string;
   /** Check spelling while typing: red squiggles (Edit ▸ Spelling and Grammar). */
   checkSpelling: boolean;
   /** Check grammar with spelling: blue squiggles. */
@@ -144,6 +153,9 @@ export const DEFAULT_SETTINGS: AppSettings = {
   assistant: 'opencode',
   optionCount: DEFAULT_OPTION_COUNT,
   agentStyle: DEFAULT_AGENT_STYLE,
+  reportReadModel: 'fast',
+  reportReadEffort: 'low',
+  reportWriteEffort: 'high',
   checkSpelling: true,
   checkGrammar: true,
   checkStyle: false,
@@ -249,6 +261,9 @@ export function sanitize(raw: Record<string, unknown>): Partial<AppSettings> {
   if (ASSISTANTS.includes(raw.assistant as AssistantId)) out.assistant = raw.assistant as AssistantId;
   if (isOptionCount(raw.optionCount)) out.optionCount = raw.optionCount;
   if (isAgentStyle(raw.agentStyle)) out.agentStyle = raw.agentStyle;
+  for (const k of ['reportReadModel', 'reportReadEffort', 'reportWriteEffort'] as const) {
+    if (typeof raw[k] === 'string' && /^[\w.:/@+-]{1,100}$/.test(raw[k] as string)) out[k] = raw[k] as string;
+  }
   for (const k of ['checkSpelling', 'checkGrammar', 'checkStyle', 'checkCode', 'ignoreUppercase', 'ignoreNumbers'] as const) {
     if (typeof raw[k] === 'boolean') out[k] = raw[k];
   }

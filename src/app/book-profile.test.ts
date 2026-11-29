@@ -134,6 +134,7 @@ describe('profileBook', () => {
   it('counts a chapter with what it includes, its sections under its title, and its headings in reading order', () => {
     const one = profile.chapters[0];
     expect(one.files).toEqual(['chapters/one.typ', 'chapters/one-more.typ']);
+    expect(one.lines).toEqual({ 'chapters/one.typ': 35, 'chapters/one-more.typ': 5 });
     expect(one).toMatchObject({ sections: 2, subsections: 2, figures: 2, tables: 1, code: 2, todos: 1 });
     expect(one.elements.exercise).toBe(3);
     expect(one.headings.map((h) => `${h.level} ${h.title} ${h.path}:${h.line}`)).toEqual([

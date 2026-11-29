@@ -68,7 +68,7 @@ import { profileBook, type BookProfile } from './book-profile';
 import { findingMessage, isReportFile, parseReportFile, reportEntry, reportMarkdown, reportNumbers, reportPath, withTodoAt, writtenStamp, REPORTS_DIR, type ReportEntry, type ReportNumbers, type SavedReport } from './reports';
 import { hasReport, reportOf, type Finding, type ReportNext } from '../services/agent/report-block';
 import { againMessage, isAgainMessage } from '../services/agent/report-mode';
-import { NOTES_INSTRUCTIONS, notesMarkdown, notesMessage, notesOf, readReminder, wantsWholeBookRead, type BookRead, type ChapterRead } from '../services/agent/report-read';
+import { fastModel, NOTES_INSTRUCTIONS, notesMarkdown, notesMessage, notesOf, READ_LANES, readRate, readReminder, wantsWholeBookRead, type BookRead, type ChapterRead } from '../services/agent/report-read';
 import { todoKey, type BookChapter, type TodoRef, type TodoScope } from './todo-tab';
 import { bookFolder, type BookLocation, PAPER_TEMPLATES, paperExtras, paperSetupMessage, TEMPLATES, templateFiles, typstLength } from '../templates';
 import { SAMPLES, SAMPLES_FOLDER } from '../samples';
@@ -112,7 +112,7 @@ import { bookId, chapterFile, chapterHead, CONTAINER_XML, didntCarryOver, EPUB_C
 import { STYLE_DRAFT_KEY, STYLE_DRAFT_MESSAGE, STYLE_GUIDE_FILE, STYLE_INSTRUCTIONS_KEY, STYLE_INTERVIEW_MESSAGE, STYLE_REDRAFT_MESSAGE, STYLE_REVISE_PLACEHOLDER, styleDraftBrief, styleInstructions, styleInterviewBrief, styleReviseBrief, styleReviseMessage, type AuthorRevision, type GuideChange } from '../services/agent/style-guide';
 import { AGENT_STYLE_FILE, AGENT_STYLE_KEY, AGENT_STYLE_TEMPLATE, agentStyleInfo, agentStyleInstructions, agentStyleReminder, agentStyleSays } from '../services/agent/agent-style';
 import { matchesQuery, pushRecent } from '../services/agent/model-search';
-import { chooseModel, effortFor, effortKey, PREFERRED_PROVIDERS } from '../services/agent/models';
+import { chooseModel, effortFor, effortKey, effortOption, PREFERRED_PROVIDERS } from '../services/agent/models';
 import { describePermissions, onlyLooks, PRESETS, sessionRules, type PermissionRule } from '../services/agent/permissions';
 import { commandPermissionRules, ruleKey, rulesUsed, type CommandRule, type RuleEffect, type RuleScope } from '../services/agent/command-rules';
 import { decide } from '../services/agent/acp-events';
@@ -752,8 +752,8 @@ const AI_EDIT_VERSIONS = 12;
 /** How many of the book's conversations the Tasks view lists, and how many Foreword remembers things about. */
 const TASK_LIMIT = 500;
 const TASK_RECORDS = 1000;
-/** A whole-book report's read: how many chapters at once, how long one may take, and how few chapters a book can have for it. */
-const READ_LANES = 3;
+/** A whole-book report's read: how long one chapter may take, how few chapters a book can have for it, and where reading speeds are kept. */
+const READ_RATES_KEY = 'studio.readRates';
 const READ_TIMEOUT = 8 * 60_000;
 const READ_AT_LEAST = 3;
 
@@ -2902,6 +2902,37 @@ export class Studio {
   }
 
   /**
+   * What reads a whole-book report's chapters (Settings ▸ Assistant ▸ Reports
+   * on the whole book): the assistant's faster model, the conversation's, or
+   * one named, at the effort chosen when that model has it (else its own).
+   */
+  async chapterReader(): Promise<{ model: ModelRef | null; name: string; effort: string | null; effortName: string | null; key: string }> {
+    const { models, model: current, effort: currentEffort, efforts } = this.state.agent;
+    const { reportReadModel: which, reportReadEffort: word } = this.state.settings;
+    const named = which !== 'fast' && which !== 'same' ? models.find((m) => m.id === which && m.supportsTools) : undefined;
+    const model: ModelRef | null = which === 'same' ? current : (named ?? fastModel(models, current) ?? current);
+    const same = !!model && !!current && model.id === current.id && model.providerID === current.providerID;
+    let effort: string | null = null;
+    if (word === 'same') effort = same ? currentEffort : null;
+    else if (model) {
+      const options = same ? efforts : ((await this.agent?.efforts(null, model).catch(() => null))?.options ?? []);
+      effort = effortFor(word, options)?.value ?? null;
+    }
+    const name = (model && models.find((m) => m.id === model.id && m.providerID === model.providerID)?.name) || model?.id || 'its usual model';
+    return { model, name, effort, effortName: effort ? effortOption(effort).name : null, key: `${this.state.settings.assistant}/${model ? effortKey(model) : '-'}/${effort ?? ''}` };
+  }
+
+  /** The effort a whole-book report is written at, when it isn't the conversation's own (null: the conversation's). */
+  reportWriteEffort(): { value: string; name: string } | null {
+    const word = this.state.settings.reportWriteEffort;
+    const option = word === 'same' ? null : effortFor(word, this.state.agent.efforts);
+    return option && option.value !== this.state.agent.effort ? { value: option.value, name: option.name } : null;
+  }
+
+  /** The conversation's effort to go back to once a report written at another has ended. */
+  private effortBack: { sessionId: string; model: ModelRef; effort: string } | null = null;
+
+  /**
    * Each chapter read on its own, a few at a time, in conversations of their
    * own with the same assistant, model and effort, read-only, kept out of the
    * Tasks view: the notes to send with the message (null: no read, the book
@@ -2911,8 +2942,19 @@ export class Studio {
     const agent = this.agent;
     const profile = await this.bookProfile().catch(() => null);
     if (!agent || !profile || profile.chapters.length < READ_AT_LEAST) return null;
-    const { sessionId: shown, taskId, model, effort } = this.state.agent;
-    const read: BookRead = { question, chapters: profile.chapters.map((c): ChapterRead => ({ path: c.path, number: c.number, title: c.title, state: 'waiting' })), state: 'reading', started: Date.now() };
+    const { sessionId: shown, taskId } = this.state.agent;
+    const reader = await this.chapterReader();
+    const rates = readJson<Record<string, number>>(READ_RATES_KEY) ?? {};
+    const read: BookRead = {
+      question,
+      chapters: profile.chapters.map((c): ChapterRead => ({ path: c.path, number: c.number, title: c.title, state: 'waiting', words: c.words, lines: Object.values(c.lines).reduce((t, n) => t + n, 0) })),
+      state: 'reading',
+      started: Date.now(),
+      reader: { model: reader.name, effort: reader.effortName },
+      writer: this.reportWriteEffort()?.name ?? null,
+      ...(rates[reader.key] ? { rate: rates[reader.key] } : {}),
+    };
+    const files = new Map(profile.chapters.map((c) => [c.path, new Set(c.files)]));
     const here = () => this.state.agent.sessionId === shown;
     const publish = () => {
       if (!here()) return;
@@ -2926,21 +2968,42 @@ export class Studio {
       for (const s of sessions) void agent.cancel(s).catch(() => {});
     };
     const entries: [string, string][] = [...this.instructionEntries().filter(([k]) => k === INSTRUCTIONS_KEY), [MODE_INSTRUCTIONS_KEY, NOTES_INSTRUCTIONS]];
+    const root = this.state.workspace?.root ?? '';
     const one = async (c: ChapterRead) => {
       c.state = 'reading';
+      c.started = Date.now();
       publish();
       let sessionId: string | null = null;
       try {
-        sessionId = await agent.createSession(model, { permissions: this.state.settings.permissions, readOnly: true, rules: this.authorRules(taskId), effort, instructions: entries });
+        sessionId = await agent.createSession(reader.model, { permissions: this.state.settings.permissions, readOnly: true, rules: this.authorRules(taskId), effort: reader.effort, instructions: entries });
         const id = sessionId;
         sessions.add(id);
         // Its own conversation, but never a task of its own.
         if (taskId) this.updateTaskRecord(taskId, (r) => ({ helpers: [...(r.helpers ?? []), id].slice(-500) }));
         const texts: string[] = [];
+        // How far its reader has got: the chapter's lines it has read, from its reads.
+        const calls = new Map<string, { name: string; input?: unknown }>();
+        const seen = new Map<string, Set<number>>();
+        const mine = files.get(c.path) ?? new Set([c.path]);
         const finished = new Promise<boolean>((resolve) => {
           const timer = window.setTimeout(() => resolve(false), READ_TIMEOUT);
           this.readers.set(id, (e) => {
-            if (e.type === 'text-ended') texts.push(e.text);
+            if (e.type === 'tool-started') calls.set(e.callId, { name: e.name });
+            else if (e.type === 'tool-called') calls.set(e.callId, { name: calls.get(e.callId)?.name ?? '', input: e.input });
+            else if (e.type === 'tool-succeeded') {
+              const call = calls.get(e.callId);
+              const got = call ? readOf(root, call.name, call.input, e.output) : null;
+              if (got && mine.has(got.path)) {
+                const lines = seen.get(got.path) ?? new Set<number>();
+                got.lines.forEach((_, i) => lines.add(got.start + i));
+                seen.set(got.path, lines);
+                c.seen = [...seen.values()].reduce((t, l) => t + l.size, 0);
+                publish();
+              }
+            } else if (e.type === 'text-delta' && !c.writing) {
+              c.writing = true;
+              publish();
+            } else if (e.type === 'text-ended') texts.push(e.text);
             // It may only read: anything else is refused, and a question goes unanswered.
             else if (e.type === 'permission-asked') void agent.replyPermission(id, e.requestId, 'reject').catch(() => {});
             else if (e.type === 'form-asked') void agent.cancelForm(id, e.form.id).catch(() => {});
@@ -2955,6 +3018,7 @@ export class Studio {
         await agent.send(id, notesMessage(question, c), []);
         const notes = (await finished) && !how ? notesOf(texts.join('\n\n')) : '';
         c.state = notes ? 'done' : 'failed';
+        c.ended = Date.now();
         if (notes) c.notes = notes;
       } catch {
         c.state = 'failed';
@@ -2978,6 +3042,9 @@ export class Studio {
     for (const c of read.chapters) if (c.state !== 'done') c.state = 'failed';
     read.state = how === 'stop' ? 'stopped' : how === 'skim' ? 'skimmed' : 'done';
     const count = read.chapters.filter((c) => c.state === 'done').length;
+    // How fast this model and effort read, for the next read's first estimate.
+    const rate = readRate(read);
+    if (rate) writeJson(READ_RATES_KEY, { ...rates, [reader.key]: rate });
     this.readNotes.set(userId, read);
     if (this.readNotes.size > 10) this.readNotes.delete(this.readNotes.keys().next().value!);
     this.updateItem(userId, (it) => (it.kind === 'user' ? { ...it, read: { chapters: read.chapters.length, read: count, ...(how === 'skim' && { skimmed: true }) } } : it));
@@ -7089,7 +7156,18 @@ export class Studio {
           this.pushItem({ kind: 'notice', id: uid('n'), tone: 'info', text: 'Stopped while the chapters were being read: nothing was sent, so there’s no report.' });
           return true;
         }
-        if (notes) context.push({ reminder: notes });
+        if (notes) {
+          context.push({ reminder: notes });
+          // The report itself, thought about harder (or as chosen), for this turn only.
+          const write = this.reportWriteEffort();
+          const { model, effort } = this.state.agent;
+          if (write && model && effort) {
+            try {
+              await agent.switchEffort(sessionId, model, write.value);
+              this.effortBack = { sessionId, model, effort };
+            } catch {}
+          }
+        }
       }
       await agent.send(sessionId, text, context);
       if (this.handover === handover) this.handover = null;
@@ -7927,6 +8005,12 @@ export class Studio {
         break;
       case 'turn-finished':
         this.setAgent({ running: false, stopped: e.outcome === 'failed' || e.outcome === 'interrupted' });
+        // A whole-book report written at another effort: the conversation's own again.
+        if (this.effortBack?.sessionId === e.sessionId) {
+          const back = this.effortBack;
+          this.effortBack = null;
+          void this.agent?.switchEffort(back.sessionId, back.model, back.effort).catch(() => {});
+        }
         if (e.outcome === 'failed') {
           if (e.error) this.dropRestatedError(e.error);
           // The same failure usually arrives first as a session error; show it once.

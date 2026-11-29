@@ -4172,6 +4172,14 @@ async function reportReadChecks() {
     sent.push({ id, text, context });
     const main = id === studio.state.agent.sessionId;
     const path = /\(([^)]+\.typ)\) whole/.exec(text)?.[1] ?? '';
+    if (!main && path)
+      setTimeout(() => {
+        if (cancelled.includes(id)) return;
+        s.onAgentEvent({ type: 'tool-started', sessionId: id, callId: `r-${id}`, name: 'read' });
+        s.onAgentEvent({ type: 'tool-called', sessionId: id, callId: `r-${id}`, input: { path } });
+        s.onAgentEvent({ type: 'tool-succeeded', sessionId: id, callId: `r-${id}`, output: Array.from({ length: 200 }, (_, i) => `${i + 1}: line`).join('\n') });
+        s.onAgentEvent({ type: 'text-delta', sessionId: id, messageId: `m-${id}`, ordinal: 0, delta: 'Here' });
+      }, 60);
     setTimeout(
       () => {
         if (cancelled.includes(id)) return;
@@ -4180,7 +4188,7 @@ async function reportReadChecks() {
         s.onAgentEvent({ type: 'text-ended', sessionId: id, messageId: `m-${id}`, ordinal: 0, text: body });
         s.onAgentEvent({ type: 'turn-finished', sessionId: id, outcome: 'succeeded' });
       },
-      main ? 300 : 150 + (n % 3) * 80,
+      main ? 300 : 500 + (n % 3) * 150,
     );
     return null;
   };
@@ -4192,7 +4200,21 @@ async function reportReadChecks() {
     const done = studio.send('How consistent are my chapters?');
     await waitFor(() => document.querySelector('.reading-card') && (studio.state.agent.reading?.chapters.filter((c) => c.state === 'done').length ?? 0) >= 5, 10000, 'reading card');
     await sleep(350);
-    out.reading = { title: q('.reading-card .report-card-title'), chips: document.querySelectorAll('.reading-chip').length, read: document.querySelectorAll('.reading-chip.done').length, activity: studio.state.agent.activity?.label, skim: q('.report-skim') };
+    out.reading = {
+      title: q('.reading-card .report-card-title'),
+      chips: document.querySelectorAll('.reading-chip').length,
+      read: document.querySelectorAll('.reading-chip.done').length,
+      writing: document.querySelectorAll('.reading-chip.writing').length,
+      fill: [...document.querySelectorAll<HTMLElement>('.reading-chip.reading')].map((e) => e.style.getPropertyValue('--p')),
+      chipTitles: [...document.querySelectorAll<HTMLElement>('.reading-chip')].slice(0, 9).map((e) => e.title),
+      bar: document.querySelector('.reading-bar')?.getAttribute('aria-valuenow'),
+      clock: q('.reading-clock'),
+      note: q('.reading-card .report-card-note'),
+      reader: studio.state.agent.reading?.reader,
+      writer: studio.state.agent.reading?.writer,
+      activity: studio.state.agent.activity?.label,
+      skim: q('.report-skim'),
+    };
     out.snapshotReading = await snap('report-reading');
     await done;
     await waitFor(() => studio.state.viewTab === 'view:report' && studio.state.reportTab.report, 15000, 'report');
@@ -4270,24 +4292,42 @@ async function reportReadChecks() {
 }
 
 /**
- * A whole-book report with a real assistant (Haiku, to be quick): every
- * chapter read in a conversation of its own, the notes, the report, and the
- * reading conversations kept out of the Tasks view. Scratch copy only.
+ * A whole-book report with a real assistant, as set up by default: the
+ * conversation on its usual model, each chapter read by the faster one at low
+ * effort in a conversation of its own, the report written at high effort for
+ * that turn only; the notes, the report, and the reading conversations kept
+ * out of the Tasks view. Scratch copy only.
  */
 async function reportReadLive() {
   const out: Record<string, unknown> = {};
   await waitFor(() => studio.state.agent.status === 'ready' && studio.state.agent.model, 60000, 'agent');
-  const was = studio.state.agent.models.find((m) => m.id === studio.state.agent.model?.id && m.providerID === studio.state.agent.model?.providerID);
-  const haiku = studio.state.agent.models.find((m) => m.id === 'haiku');
-  if (haiku) await studio.selectModel(haiku);
+  const settings = { reportReadModel: studio.state.settings.reportReadModel, reportReadEffort: studio.state.settings.reportReadEffort, reportWriteEffort: studio.state.settings.reportWriteEffort };
+  studio.updateSettings({ reportReadModel: 'fast', reportReadEffort: 'low', reportWriteEffort: 'high' });
+  const agent = (studio as any).agent;
+  const switchEffort = agent.switchEffort;
+  const switches: string[] = [];
+  agent.switchEffort = async (id: string, model: { id: string }, effort: string) => {
+    switches.push(`${model.id} → ${effort}`);
+    return switchEffort.call(agent, id, model, effort);
+  };
+  const created: string[] = [];
+  const createSession = agent.createSession;
+  agent.createSession = async (model: { id: string } | null, opts: { effort?: string | null }) => {
+    created.push(`${model?.id ?? '-'} @ ${opts?.effort ?? '-'}`);
+    return createSession.call(agent, model, opts);
+  };
+  out.before = { model: studio.state.agent.model, effort: studio.state.agent.effort, efforts: studio.state.agent.efforts.map((e) => e.value), reader: await studio.chapterReader(), writer: studio.reportWriteEffort() };
   studio.newSession();
   await studio.setMode('report');
   const started = Date.now();
   let peak = 0;
   let firstNotes = 0;
+  const seen: string[] = [];
   const watch = window.setInterval(() => {
     const r = studio.state.agent.reading;
     if (!r) return;
+    const t = document.querySelector('.reading-card .report-card-title')?.textContent;
+    if (t && seen[seen.length - 1] !== t) seen.push(t);
     peak = Math.max(peak, r.chapters.filter((c) => c.state === 'reading').length);
     if (!firstNotes && r.chapters.some((c) => c.state === 'done')) firstNotes = Date.now() - started;
   }, 500);
@@ -4310,6 +4350,7 @@ async function reportReadLive() {
     seconds: Math.round((Date.now() - started) / 1000),
     firstNotesSeconds: Math.round(firstNotes / 1000),
     peakAtOnce: peak,
+    cardTitles: seen.filter((_, i) => i % 3 === 0 || i === seen.length - 1).slice(0, 40),
     model: studio.state.agent.model,
     read: user?.read,
     saved: reply?.report ?? null,
@@ -4325,7 +4366,10 @@ async function reportReadLive() {
     notices: items.filter((i) => i.kind === 'notice').map((i) => (i as any).text),
   };
   out.snapshot = await snap('report-read-live');
-  if (was) await studio.selectModel(was);
+  agent.switchEffort = switchEffort;
+  agent.createSession = createSession;
+  out.effort = { switches, created: [...new Set(created)], after: studio.state.agent.effort };
+  studio.updateSettings(settings);
   return out;
 }
 

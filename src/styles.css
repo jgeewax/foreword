@@ -2865,7 +2865,13 @@ button.answer-make, button.answer-make-all { height: 26px; padding: 0 12px; bord
 /* A whole-book report's read, chapter by chapter, before the report. */
 .reading-chips { display: flex; flex-wrap: wrap; gap: 3px; margin-top: 8px; }
 .reading-chip { display: inline-grid; place-items: center; min-width: 20px; height: 18px; padding: 0 3px; border-radius: 4px; background: var(--bg-3); color: var(--muted); font-size: 10px; font-variant-numeric: tabular-nums; }
-.reading-chip.reading { background: color-mix(in srgb, var(--report) 22%, var(--bg)); color: var(--report); font-weight: 700; animation: pulse 1.4s ease-in-out infinite; }
+/* Being read: it fills from the left as its reader reads it, and pulses while it writes its notes. */
+.reading-chip.reading { --p: 0%; background: linear-gradient(to right, color-mix(in srgb, var(--report) 45%, var(--bg)) var(--p), color-mix(in srgb, var(--report) 14%, var(--bg)) var(--p)); color: var(--report); font-weight: 700; }
+.reading-chip.reading.writing { animation: pulse 1.4s ease-in-out infinite; }
+.reading-clock { color: var(--muted); font-weight: 500; font-variant-numeric: tabular-nums; }
+.reading-left { color: var(--muted); font-weight: 400; font-size: 13px; }
+.reading-bar { height: 4px; margin-top: 8px; border-radius: 2px; background: var(--bg-3); overflow: hidden; }
+.reading-bar span { display: block; height: 100%; border-radius: 2px; background: var(--report); transition: width 0.6s ease; }
 .reading-chip.done { background: var(--report); color: var(--bg); }
 .reading-chip.failed { background: transparent; border: 1px dashed var(--border); }
 .report-skim { height: 26px; padding: 0 11px; border-radius: 13px; color: var(--report); border-color: color-mix(in srgb, var(--report) 40%, var(--border)); font-weight: 600; }

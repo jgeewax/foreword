@@ -7,6 +7,8 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { studio, type StudioState } from '../app/studio';
 import { ASSISTANT_NAMES, ASSISTANTS, type AssistantId } from '../app/settings';
 import { AGENT_STYLE_FILE, AGENT_STYLES, agentStyleInfo, type AgentStyle } from '../services/agent/agent-style';
+import { effortOption } from '../services/agent/models';
+import { fastModel, READ_LANES } from '../services/agent/report-read';
 import { errorMessage, ipc, type AssistantSetup, type AssistantsSetup, type InstallPlan, type ToolInfo } from '../lib/ipc';
 import { tildePath } from '../lib/paths';
 import { useStore } from '../lib/store';
@@ -362,6 +364,7 @@ export function AssistantPage() {
         <p className="settings-help">Switching keeps the chat, as switching models does: the other assistant carries the task on, and gets the chat so far with your next message. The model is chosen in the chat, under the message box.</p>
       </section>
       <AgentStyleSection />
+      <ReportReadSection />
     </>
   );
 }
@@ -413,6 +416,75 @@ export function AgentStyleSection() {
           </>
         )}
       </p>
+    </section>
+  );
+}
+
+/** Effort levels to choose from, as words: a model that hasn't the one chosen uses its own. */
+const EFFORT_WORDS = ['minimal', 'low', 'medium', 'high', 'xhigh', 'max'];
+
+/**
+ * A whole-book report (report-read.ts): what reads each chapter and how hard,
+ * and how hard the report itself is thought about. The reading card in the
+ * chat says what's in use, with Change to come here.
+ */
+export function ReportReadSection() {
+  const settings = useStore(studio.store, (s) => s.settings);
+  const models = useStore(studio.store, (s) => s.agent.models);
+  const current = useStore(studio.store, (s) => s.agent.model);
+  const usable = models.filter((m) => m.supportsTools);
+  const fast = fastModel(models, current);
+  const currentName = current ? (models.find((m) => m.id === current.id && m.providerID === current.providerID)?.name ?? current.id) : null;
+  const which = settings.reportReadModel;
+  const named = which !== 'fast' && which !== 'same';
+  const effortSelect = (id: string, value: string, key: 'reportReadEffort' | 'reportWriteEffort') => (
+    <select id={id} value={value} onChange={(e) => studio.updateSettings({ [key]: e.target.value })}>
+      <option value="same">The conversation’s effort</option>
+      {EFFORT_WORDS.map((w) => (
+        <option key={w} value={w}>
+          {effortOption(w).name} effort
+        </option>
+      ))}
+    </select>
+  );
+  return (
+    <section className="settings-section">
+      <h2>Reports on the whole book</h2>
+      <p className="settings-help">
+        A report on the whole book has each chapter read on its own, {READ_LANES} at a time, and the report is written from their notes. A faster model reads for less, and the report itself can think harder.
+      </p>
+      <div className="settings-field">
+        <label className="settings-label" htmlFor="report-read-model">
+          Read each chapter with
+        </label>
+        <select id="report-read-model" value={which} onChange={(e) => studio.updateSettings({ reportReadModel: e.target.value })}>
+          <option value="fast">{fast ? `A faster model (${fast.name})` : `A faster model (none here: ${currentName ?? 'the conversation’s'})`}</option>
+          <option value="same">{currentName ? `The conversation’s model (${currentName})` : 'The conversation’s model'}</option>
+          {usable.length > 0 && (
+            <optgroup label="Always this model">
+              {usable.map((m) => (
+                <option key={`${m.providerID}/${m.id}`} value={m.id}>
+                  {m.name}
+                </option>
+              ))}
+            </optgroup>
+          )}
+          {named && !usable.some((m) => m.id === which) && <option value={which}>{which} (not offered now: a faster one instead)</option>}
+        </select>
+      </div>
+      <div className="settings-field">
+        <label className="settings-label" htmlFor="report-read-effort">
+          Reading at
+        </label>
+        {effortSelect('report-read-effort', settings.reportReadEffort, 'reportReadEffort')}
+      </div>
+      <div className="settings-field">
+        <label className="settings-label" htmlFor="report-write-effort">
+          Writing the report at
+        </label>
+        {effortSelect('report-write-effort', settings.reportWriteEffort, 'reportWriteEffort')}
+      </div>
+      <p className="settings-help">A model without the effort chosen uses its own. The report’s effort is for that turn only: the conversation goes back to its own after it.</p>
     </section>
   );
 }

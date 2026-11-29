@@ -47,6 +47,8 @@ export type ChapterProfile = ChapterCounts & {
   part: string | null;
   /** Its files: the chapter, then what it includes. */
   files: string[];
+  /** Lines in each of its files (how far a reading of it has got is measured against these). */
+  lines: Record<string, number>;
   headings: ShapeHeading[];
 };
 
@@ -197,9 +199,11 @@ export function profileBook(main: string, mainPath: string, chapters: readonly P
     };
     for (const f of visit(path, new Set())) if (!files.includes(f)) files.push(f);
     const counts = emptyCounts();
+    const lines: Record<string, number> = {};
     for (const f of files) {
       const text = read(f);
       if (text == null) continue;
+      lines[f] = text.split('\n').length;
       const c = fileCounts(text, f);
       for (const k of ['words', 'code', 'figures', 'tables', 'images', 'footnotes', 'todos'] as const) counts[k] += c[k];
       for (const [name, v] of Object.entries(c.elements)) counts.elements[name] = (counts.elements[name] ?? 0) + v;
@@ -210,7 +214,7 @@ export function profileBook(main: string, mainPath: string, chapters: readonly P
     const part = from < 0 ? null : (marks.filter((m) => m.at < from).pop()?.title ?? null);
     const title = heads.find((h) => h.path === path)?.title ?? heads[0]?.title ?? path.split('/').pop()!.replace(/\.typ$/, '');
     const number = numbered ? ++n : null;
-    return { ...counts, path, number, title, part, files, headings: heads.map((h) => ({ ...h, level: h.level - top + 1 })) };
+    return { ...counts, path, number, title, part, files, lines, headings: heads.map((h) => ({ ...h, level: h.level - top + 1 })) };
   });
   const compared = anyNumbered ? all.filter((c) => c.number !== null) : all;
   const uses = new Map<string, { chapters: number; total: number }>();
