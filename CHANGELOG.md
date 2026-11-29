@@ -2,6 +2,25 @@
 
 What's new in each version of Foreword (called Typst Studio up to 0.3.0). The release build uses each version's section as its release notes, which the app's update dialog shows under What's new.
 
+## 0.14.0 · 29 November 2026
+
+### Reports
+
+- **Report mode, for questions bigger than a passage.** "What's working in this chapter, and what isn't?", "compare this chapter's structure to chapter 3", "look through my contents", "how consistent are my chapters?": Report gives back a report, with a verdict, what's working, what isn't and what to change, each with the places that show it and a step to take. It changes nothing in the book. Choose it last in the mode menu or type /report, and Auto picks it when you ask for a report, compare chapters, or ask how a chapter or the book is working.
+- **Counted by Foreword.** The numbers in a report are Foreword's own, never the assistant's guess: each chapter's words, sections, code blocks, figures, tables and TODOs, and the book's own elements (an exercise, a listing, a definition box…), beside the book's median and each part's average.
+- **A tab of its own.** A report opens in a tab: its findings as cards (a place opens the file at its line; a step goes to the mode it names, or leaves a TODO), *By the numbers* with a bar for each chapter grouped by part, *Run again*, and the book's earlier reports. Each is kept in the book's folder, in `.foreword/reports`, with the numbers as they were. With no report yet, the tab shows the book by the numbers and questions to start from. View ▸ Reports, or Open Reports in the command palette.
+- **A report on the whole book reads every chapter.** For a question about the whole book, each chapter is read on its own first, three at a time, and the report is written from what each reading found. The chat shows how far it's got and about how long is left, with a chip for each chapter that fills as it's read. *Write it now* writes the report from the chapters read so far. A question about one chapter, or two side by side, reads only those.
+- **Faster readings.** By default the chapters are read by a faster model from the same assistant, and the report is written with more thought. Settings ▸ Assistant ▸ Reports on the whole book chooses what reads the chapters (a faster model, the conversation's, or one you name), how hard it thinks, and how hard the report is thought about.
+
+### The assistant
+
+- **Chat mode: just talk.** For a conversation with nothing in particular to get done, about the book or anything else: plain words, no cards, and no steering back to the manuscript. If you ask for something another mode does, it says so and offers it. After Ask in the mode menu, or type /chat. Auto picks it for small talk ("thanks!"), when you ask to just chat, and for a message that doesn't ask for anything, which used to get an answer card.
+
+### Fixes
+
+- A raw block that opens partway through a line, as in `#listing[` followed by a code fence, no longer hides the rest of the chapter's headings from Contents and the path bar.
+- In full screen on macOS 26, a book's window shows its title beside the window's buttons, as other Mac apps do, rather than in the middle of the bar.
+
 ## 0.13.1 · 27 November 2026
 
 ### The assistant
