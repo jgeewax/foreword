@@ -73,6 +73,7 @@ fn is_internal(rel: &str) -> bool {
     rel == ".git"
         || rel.starts_with(".git/")
         || rel.starts_with("node_modules/")
+        || rel.starts_with(".foreword/tmp/")
         || rel.ends_with(".DS_Store")
         || rel.ends_with(".foreword.tmp")
         || rel.rsplit('/').next() == Some(CHAPTER_PREVIEW)

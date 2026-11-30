@@ -27,6 +27,7 @@ mod preview;
 mod print;
 mod proof;
 mod render;
+mod scratch;
 #[cfg(target_os = "macos")]
 mod snapshot;
 mod tasks;

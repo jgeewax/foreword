@@ -113,6 +113,7 @@ import { STYLE_DRAFT_KEY, STYLE_DRAFT_MESSAGE, STYLE_GUIDE_FILE, STYLE_INSTRUCTI
 import { AGENT_STYLE_FILE, AGENT_STYLE_KEY, AGENT_STYLE_TEMPLATE, agentStyleInfo, agentStyleInstructions, agentStyleReminder, agentStyleSays } from '../services/agent/agent-style';
 import { matchesQuery, pushRecent } from '../services/agent/model-search';
 import { chooseModel, effortFor, effortKey, effortOption, PREFERRED_PROVIDERS } from '../services/agent/models';
+import { SCRATCH_DIR } from '../services/agent/scratch';
 import { describePermissions, onlyLooks, PRESETS, sessionRules, type PermissionRule } from '../services/agent/permissions';
 import { commandPermissionRules, ruleKey, rulesUsed, type CommandRule, type RuleEffect, type RuleScope } from '../services/agent/command-rules';
 import { decide } from '../services/agent/acp-events';
@@ -7982,7 +7983,9 @@ export class Studio {
     if (!agent || this.answered.has(e.requestId)) return false;
     const foreground = e.sessionId === this.state.agent.sessionId;
     const rules = sessionRules(this.state.settings.permissions, foreground ? modeConfig(this.state.agent.mode).readOnly : true, this.authorRules(this.taskOf(e.sessionId)));
-    if (!onlyLooks(e.action, e.resources, rules)) return false;
+    // OpenCode asks about any ">": one into its own working files is the rules' to allow (an ACP agent's ask has been through them).
+    const scratch = e.action === 'shell' && e.resources.some((r) => r.includes(SCRATCH_DIR)) && decide(e.action, e.resources, rules, this.state.workspace?.root) === 'allow';
+    if (!scratch && !onlyLooks(e.action, e.resources, rules)) return false;
     this.answered.add(e.requestId);
     agent.replyPermission(e.sessionId, e.requestId, 'once').catch(() => this.onAgentEvent(e)); // the author answers after all
     return true;
@@ -8432,7 +8435,7 @@ export class Studio {
     if (!sessionId) return;
     const rules = sessionRules(this.state.settings.permissions, modeConfig(this.state.agent.mode).readOnly, this.authorRules(taskId));
     for (const it of this.state.agent.items) {
-      if (it.kind !== 'permission' || it.state !== 'pending' || it.local || decide(it.action, it.resources, rules) !== 'allow') continue;
+      if (it.kind !== 'permission' || it.state !== 'pending' || it.local || decide(it.action, it.resources, rules, this.state.workspace?.root) !== 'allow') continue;
       this.updateItem(it.id, (x) => (x.kind === 'permission' ? { ...x, byRule: true } : x));
       void this.replyPermission(it.id, 'once');
     }
@@ -8444,7 +8447,7 @@ export class Studio {
    */
   rulesThatAllowed(command: string, at = Infinity): CommandRule[] {
     const readOnly = modeConfig(this.state.agent.mode).readOnly;
-    if (decide('shell', [command], sessionRules(this.state.settings.permissions, readOnly)) === 'allow') return [];
+    if (decide('shell', [command], sessionRules(this.state.settings.permissions, readOnly), this.state.workspace?.root) === 'allow') return [];
     return rulesUsed(command, this.commandRules()).filter((r) => r.effect === 'allow' && (this.ruleStat(r)?.created ?? 0) <= at);
   }
 
@@ -8455,7 +8458,7 @@ export class Studio {
    */
   commandStatus(command: string): 'looks' | 'allowed' | 'rule' | 'asks' | 'never' {
     const readOnly = modeConfig(this.state.agent.mode).readOnly;
-    const effect = decide('shell', [command], sessionRules(this.state.settings.permissions, readOnly, this.authorRules(this.state.agent.taskId)));
+    const effect = decide('shell', [command], sessionRules(this.state.settings.permissions, readOnly, this.authorRules(this.state.agent.taskId)), this.state.workspace?.root);
     if (effect === 'deny') return 'never';
     if (effect === 'ask') return 'asks';
     if (this.rulesThatAllowed(command).length) return 'rule';

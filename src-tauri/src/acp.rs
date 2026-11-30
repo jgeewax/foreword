@@ -476,6 +476,7 @@ pub async fn acp_start(
     system: Option<String>,
 ) -> CmdResult<AcpInfo> {
     let root = state.root()?;
+    crate::scratch::ensure(&root);
     let install::Launch {
         program,
         args,

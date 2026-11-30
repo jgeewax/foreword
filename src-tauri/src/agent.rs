@@ -73,6 +73,7 @@ pub async fn agent_start(state: Win, config: Option<String>) -> CmdResult<AgentI
         return Ok(server.info.clone());
     }
     let bin = discover::find_opencode().ok_or_else(|| install::not_installed("opencode"))?;
+    crate::scratch::ensure(&root);
     let port = free_port()?;
     let password = uuid::Uuid::new_v4().simple().to_string();
     let mut command = Command::new(&bin);

@@ -16,6 +16,7 @@
 // and flags stay in the command ("echo hi > f.txt"). Verified live, 2.0.20.
 
 import { hideQuotedArrows, hidesCommands, splitCommands } from './shell-words';
+import { SCRATCH_DIR } from './scratch';
 import { STUDIO_LOOK_TOOLS, STUDIO_TOOL_ACTION, STUDIO_TOOL_NAMES, STUDIO_TOOLS } from './studio-tool';
 
 export type Level = 'allow' | 'ask' | 'deny';
@@ -129,6 +130,17 @@ const PERMISSION_FILES = ['.foreword.json', '*/.foreword.json', '.claude/*', '*/
  */
 export const CLAUDE_PROJECT = '~/.claude/projects/';
 
+/**
+ * Claude Code's working folder for the book at `root`, where a command run in
+ * the background leaves its output to read: /private/tmp/claude-<user>/<as
+ * above>. Reading there is as reading the book; a change there isn't.
+ */
+export function claudeOutputFile(root: string, path: string): boolean {
+  const name = root.replace(/[^a-zA-Z0-9]/g, '-');
+  const folder = name.length <= 200 ? name : `${name.slice(0, 200)}-[0-9a-z]+`;
+  return new RegExp(`^(/private)?/tmp/claude-\\d+/${folder}/.`).test(path) && !path.split('/').includes('..');
+}
+
 /** A full path in Claude Code's folder for the book at `root`, as the rules name it (null: not in it). */
 export function claudeProjectFile(root: string, path: string): string | null {
   // Named as Claude Code names it (claude-agent-sdk 0.3.300): a name over 200 characters is cut there and given a hash.
@@ -234,6 +246,13 @@ export function sessionRules(p: AgentPermissions, readOnly = false, extra: reado
         ] as PermissionRule[])
       : []),
     ...extra.filter((r) => r.action === 'edit' && r.resource.startsWith('/')),
+    // Its working files (scratch.ts): never asked about, where it may change files at all.
+    ...(p.edit === 'deny'
+      ? []
+      : ([
+          { action: 'edit', resource: `${SCRATCH_DIR}/*`, effect: 'allow' },
+          { action: 'edit', resource: `${SCRATCH_DIR}/*../*`, effect: 'ask' }, // a way out of it
+        ] as PermissionRule[])),
     // Files that say what the assistant may do: changing them is the author's to allow, each time, whatever else is allowed.
     ...PERMISSION_FILES.map((resource): PermissionRule => ({ action: 'edit', resource, effect: p.edit === 'deny' ? 'deny' : 'ask' })),
     ...(p.outsideEdit === 'deny' ? [{ action: 'edit', resource: '/*', effect: 'deny' } as PermissionRule] : []),

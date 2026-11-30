@@ -3,7 +3,8 @@
 // permission checks. Shapes checked against recorded traffic with Claude
 // Code's ACP program (__fixtures__/acp-claude.jsonl).
 import { diff, splitLines } from '../../lib/diff';
-import { claudeProjectFile, ruleEffect, withoutHarmlessRedirects, type Level, type PermissionRule } from './permissions';
+import { claudeOutputFile, claudeProjectFile, ruleEffect, withoutHarmlessRedirects, type Level, type PermissionRule } from './permissions';
+import { SCRATCH_DIR, withoutScratchWrites } from './scratch';
 import { isPlanFile, PLAN_ENTER, PLAN_EXIT, PLAN_WRITE } from './plan-mode';
 import { hideQuotedArrows, hidesCommands, splitCommands } from './shell-words';
 import { STUDIO_TOOL_ACTION, STUDIO_TOOLS, studioToolName } from './studio-tool';
@@ -192,7 +193,8 @@ function inBook(root: string, path: string | undefined): { path: string; outside
   if (path === root || path.startsWith(`${root}/`)) return { path: path.slice(root.length + 1) || '.', outside: false };
   const own = claudeProjectFile(root, path);
   if (own) return { path: own, outside: false };
-  return { path, outside: path.startsWith('/') };
+  // Its background commands' output: read as the book's (a change there goes by the full path, as outside).
+  return { path, outside: path.startsWith('/') && !claudeOutputFile(root, path) };
 }
 
 /**
@@ -246,15 +248,22 @@ export function permissionAsk(call: AcpToolCall, root: string): { action: string
  * denied denies it, and it runs without asking only when every part may. A <
  * or > in quotes is a character, not a redirection (`python3 -c "a > b"`). The
  * whole line is checked too, for denies that span it ("cd x && typst compile").
+ * Where the scratch folder may be written to, writing there isn't asked about
+ * (scratch.ts; `root`, the book's folder, for full paths).
  */
-export function decide(action: string, resources: readonly string[], rules: readonly PermissionRule[]): Level {
+export function decide(action: string, resources: readonly string[], rules: readonly PermissionRule[], root?: string): Level {
+  const scratch = ruleEffect('edit', `${SCRATCH_DIR}/x`, rules) === 'allow';
   const effects = resources.flatMap((r) => {
     if (action !== 'shell') return [ruleEffect(action, r, rules) ?? 'ask'];
     const whole = ruleEffect('shell', withoutHarmlessRedirects(r), rules);
     if (whole === 'deny') return ['deny' as Level];
     if (hidesCommands(r)) return ['ask' as Level];
     const parts = splitCommands(r).map((p) => withoutHarmlessRedirects(hideQuotedArrows(p))).filter(Boolean);
-    return parts.length ? parts.map((p) => ruleEffect('shell', p, rules) ?? 'ask') : [whole ?? 'ask'];
+    const part = (p: string): Level => {
+      const effect = ruleEffect('shell', p, rules) ?? 'ask';
+      return effect === 'ask' && scratch ? (ruleEffect('shell', withoutScratchWrites(p, r, root), rules) ?? 'ask') : effect;
+    };
+    return parts.length ? parts.map(part) : [whole ?? 'ask'];
   });
   if (effects.includes('deny')) return 'deny';
   return effects.length && effects.every((e) => e === 'allow') ? 'allow' : 'ask';
