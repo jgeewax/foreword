@@ -25,7 +25,7 @@ import { modeConfig, withoutModeOffer, type AgentMode } from '../services/agent/
 import { answerOf, answerText as answerPlainText, markedTerms, markPieces, proseAndCharts, quoteOf, withoutAnswerBlocks, type AnswerChange, type AnswerPlace, type AskAnswer, type Sure } from '../services/agent/ask-answer';
 import { parseOptions, withoutAnchor } from '../services/agent/options-mode';
 import { hasReport, reportOf, reportText, withoutReport, type ReportDraft } from '../services/agent/report-block';
-import { aboutTime, READ_LANES, readFraction, readSecondsLeft, type BookRead, type ChapterRead } from '../services/agent/report-read';
+import { aboutTime, READ_LANES, readAsked, readFraction, readSecondsLeft, withoutReadAsked, type BookRead, type ChapterRead } from '../services/agent/report-read';
 import { answerText, questionText, splitQuestions } from '../services/agent/questions';
 import { AssistantMark } from './AssistantSettings';
 import { AttachedFiles, filesBelow, MentionText } from './AttachedFiles';
@@ -533,7 +533,7 @@ function StepItem({ item, editOpen }: { item: ChatItem; editOpen: boolean }) {
 type AssistantItem = Extract<ChatItem, { kind: 'assistant' }>;
 
 /** A reply's words as the chat shows them: without the markers, offers and questions the app reads. */
-const shownText = (text: string) => withoutDirections(withoutModeOffer(withoutAddressed(withoutMarker(splitQuestions(text).text))));
+const shownText = (text: string) => withoutDirections(withoutReadAsked(withoutModeOffer(withoutAddressed(withoutMarker(splitQuestions(text).text)))));
 
 /** Options-mode reply: one card per option; picking one replaces the passage in the editor. */
 /** The options as written (Typst), or as they'd print; the last choice is the next reply's. */
@@ -850,7 +850,8 @@ function Byline({ by }: { by: TurnBy | undefined }) {
 function Reply({ item, by }: { item: AssistantItem; by: TurnBy | undefined }) {
   const text = withoutAnswerBlocks(shownText(item.text));
   const directions = useMemo(() => (item.options ? null : directionsOf(item.text)), [item.text, item.options]);
-  if (!item.options && !text.trim() && item.taskCheck !== 'ask' && !item.modeSuggestion && !directions?.directions.length) return null;
+  const asksToRead = item.done && !!readAsked(item.text);
+  if (!item.options && !text.trim() && item.taskCheck !== 'ask' && !item.modeSuggestion && !asksToRead && !directions?.directions.length) return null;
   return (
     <div className="reply" onContextMenu={itemMenu(item.text, 'Message')}>
       <Byline by={by} />
@@ -864,6 +865,7 @@ function Reply({ item, by }: { item: AssistantItem; by: TurnBy | undefined }) {
       {directions && directions.directions.length > 0 && <DirectionCards item={item} directions={directions.directions} />}
       {!item.options && item.taskCheck === 'ask' && <TaskCheck id={item.id} />}
       {item.modeSuggestion && <ModeChoice item={item} />}
+      {asksToRead && <ReadChoice item={item} />}
     </div>
   );
 }
@@ -1176,7 +1178,7 @@ function TurnFooter({ turn, last, copy, answered }: { turn: Turn; last: boolean;
   const outcome = failed ? 'failed' : stopped ? 'stopped' : 'done';
   const done = answered ? 'Answered' : 'Done';
   const words = outcome === 'done' ? (time ? `${done} in ${time}` : done) : outcome === 'stopped' ? `Stopped${time ? ` after ${time}` : ''}` : 'Didn’t finish';
-  const reply = copy ?? (turn.reply && withoutAnswerBlocks(withoutAnchor(withoutModeOffer(withoutMarker(splitQuestions(turn.reply.text).text)))).trim());
+  const reply = copy ?? (turn.reply && withoutAnswerBlocks(withoutAnchor(withoutReadAsked(withoutModeOffer(withoutMarker(splitQuestions(turn.reply.text).text))))).trim());
   return (
     <div className={`turn-foot ${outcome}`}>
       <span className="turn-outcome">
@@ -1879,6 +1881,71 @@ function ReportTurn({ turn, last, running, onFold, item }: TurnProps & { item: A
       {live && <ActivityLine />}
       {turn.user && !live && <TurnFooter turn={turn} last={last} copy={copy} />}
     </div>
+  );
+}
+
+/**
+ * The assistant judges that the question takes every chapter and asks to have
+ * them read: how much that is and about how long, and yes or no. Nothing is
+ * read before a yes. Once answered, or passed over, it's a record.
+ */
+function ReadChoice({ item }: { item: AssistantItem }) {
+  const asked = readAsked(item.text);
+  const running = useStore(studio.store, (s) => s.agent.running);
+  const passed = useStore(studio.store, (s) => s.agent.items.slice(s.agent.items.findIndex((i) => i.id === item.id) + 1).some((i) => i.kind === 'user'));
+  const who = useStore(studio.store, (s) => ASSISTANT_NAMES[s.settings.assistant]);
+  const settings = useStore(studio.store, (s) => `${s.settings.reportReadModel}/${s.settings.reportReadEffort}/${s.agent.model?.id}`);
+  const open = !item.readChoice && !passed;
+  const [plan, setPlan] = useState<Awaited<ReturnType<typeof studio.readPlan>>>(null);
+  useEffect(() => {
+    if (!open) return;
+    let off = false;
+    void studio.readPlan().then((p) => !off && setPlan(p));
+    return () => {
+      off = true;
+    };
+  }, [open, settings]);
+  if (!open) {
+    const words = item.readChoice === 'read' ? 'You said to read every chapter' : item.readChoice === 'skipped' ? 'You said not to read every chapter' : 'Asked to read every chapter';
+    return (
+      <div className="mode-choice-record mode-report">
+        <Icon name="report" size={13} />
+        {words}
+      </div>
+    );
+  }
+  const all = plan ? `all ${plan.chapters} chapters` : 'every chapter';
+  return (
+    <section className="report-card read-choice" aria-label="Read the whole book?">
+      <div className="report-card-kicker">
+        <Icon name="report" size={13} />
+        Report
+        <span className="report-card-state">waiting for you</span>
+      </div>
+      <div className="report-card-title">Read {all} first?</div>
+      {asked?.why && (
+        <div className="report-card-verdict">
+          <MarkdownLine text={asked.why} />
+        </div>
+      )}
+      {plan && (
+        <div className="report-card-note">
+          {plan.words.toLocaleString()} words{plan.seconds != null ? `, ${aboutTime(plan.seconds)}` : ''}. {who} reads each chapter on its own, {READ_LANES} at a time, with {plan.reader.model}
+          {plan.reader.effort ? ` at ${plan.reader.effort.toLowerCase()} effort` : ''}.{' '}
+          <button className="link" title="What reads the chapters: Settings ▸ Assistant" onClick={() => studio.openSettings('assistant')}>
+            Change
+          </button>
+        </div>
+      )}
+      <div className="report-card-ways">
+        <button className="report-open" disabled={running} title="Have every chapter read, then the report written from what’s found" onClick={() => void studio.takeReadChoice(item.id, true)}>
+          Read {all}
+        </button>
+        <button className="report-skim" disabled={running} title="The report from Foreword’s counts and the few chapters the assistant reads itself" onClick={() => void studio.takeReadChoice(item.id, false)}>
+          Write it without
+        </button>
+      </div>
+    </section>
   );
 }
 

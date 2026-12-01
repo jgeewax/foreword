@@ -5775,6 +5775,47 @@ no cards and no buttons.
   held: "about 3 min left" with 3 chapters read, "about a minute" at 15,
   "under a minute" at 22.
 
+### The assistant decides what a report reads, and the whole book is asked about first (2026-11-30)
+
+- **Asked for:** "what if i just want a report on a single chapter? why woudl
+  it need to read the ENTIRE book?", then "if were gonna read the whole book,
+  do a confirmation. also, make the LLM decide whether or not to read just the
+  chapter or the whole book. dont try to figure that out locally." The read
+  started on keywords ("structure", "layout", "consistent", "across") unless
+  the message also said "chapter 3" or "this chapter", so "how is the
+  structure of the PCA chapter?" and "is the notation consistent in chapter
+  twelve?" read all 25 chapters.
+- **Now:** the keyword rule (`wantsWholeBookRead`) is gone. Report mode's
+  instructions have the assistant take the narrowest scope that answers the
+  question by what the author means, however a chapter is named. Only when the
+  answer depends on the text of every chapter does it reply with a
+  ```wholebook block (`why:`) and nothing else. The chat shows that as a card
+  (Trace.tsx `ReadChoice`): "Read all 25 chapters first?", its reason, the
+  words, about how long (once a read's speed is known), what reads them, and
+  Read all 25 chapters / Write it without. Nothing is read before a yes, which
+  starts the read as before for the question asked (studio.ts
+  `takeReadChoice`); a no has the report written from the counts and what it
+  reads itself. Try again on the yes reuses the notes already made, and reads
+  again after a Stop. Run again goes to the assistant like any question, so it
+  can ask again.
+- **Changed with it:** a question about the contents or the chapters' order
+  now takes the counts and headings; it used to read the book.
+- **Eval** (headless `claude -p`, the app's prompt, a stand-in book_profile
+  with words, sections and figures, the copy of the 745-page test book with
+  chapter 18 open; Haiku and Sonnet, twice each): the seven questions about
+  one or two chapters (by title, spelled-out number, "this chapter … across
+  its sections") stayed narrow in 28 of 28; the three about the whole book
+  asked in 11 of 12 (one Haiku run went on from the counts); the contents
+  question stayed narrow in 4 of 4. After the card's answer: a report titled
+  with the question in 6 of 6 (made-up notes for the yes), none asking again.
+- **Verified:** unit tests (the block, whole and half-written; what the chat
+  shows; the instructions' example; the question with the notes), the whole
+  suite and typecheck. Self-test `reportread`, with the assistant stood in
+  for: no chapter read before the yes, then all 25 and the notes beside the
+  report; Stop; Write it now; Try again with the same notes and no new
+  readings; Write it without; a chapter question with no card. Not run with a
+  live assistant in the app (`reportreadlive` presses the card's yes now).
+
 ### Open questions
 
 - Release-build numbers, and real keyboard input (the self-test types through

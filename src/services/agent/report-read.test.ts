@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { REMINDER_START } from './message-context';
-import { aboutTime, fastModel, notesMarkdown, notesMessage, notesOf, readFraction, readRate, readReminder, readSecondsLeft, wantsWholeBookRead, type BookRead, type ChapterRead } from './report-read';
+import { aboutTime, fastModel, notesMarkdown, notesMessage, notesOf, readFraction, readRate, readAsked, readChoiceMessage, readReminder, readSecondsLeft, withoutReadAsked, type BookRead, type ChapterRead } from './report-read';
+import { REPORT_INSTRUCTIONS } from './report-mode';
 import type { ModelInfo } from './types';
 
 const CHAPTERS: ChapterRead[] = [
@@ -24,14 +25,14 @@ describe('the read', () => {
   });
 
   it('sends every chapter’s notes with the message, as a note the chat leaves out', () => {
-    const r = readReminder({ chapters: CHAPTERS, state: 'done' });
+    const r = readReminder({ question: 'Q', chapters: CHAPTERS, state: 'done' });
     expect(r.startsWith(REMINDER_START)).toBe(true);
     expect(r).toContain("Foreword had 2 of the book's 3 chapters read on its own");
     expect(r).toContain('No notes for chapter 2, “Beta "B"”: read those yourself if a finding needs them.');
     expect(r).toContain('<chapter-notes path="ch/a.typ" chapter="1" title="Alpha">\nholds: vectors\nnot: thin | ch/a.typ:4\n</chapter-notes>');
     expect(r).not.toContain('path="ch/b.typ"');
-    expect(readReminder({ chapters: CHAPTERS, state: 'skimmed' })).toContain('the author had the read cut short, so skim those');
-    expect(readReminder({ chapters: [CHAPTERS[0]], state: 'done' })).toContain("each of the book's 1 chapters");
+    expect(readReminder({ question: 'Q', chapters: CHAPTERS, state: 'skimmed' })).toContain('the author had the read cut short, so skim those');
+    expect(readReminder({ question: 'Q', chapters: [CHAPTERS[0]], state: 'done' })).toContain("each of the book's 1 chapters");
   });
 
   it('keeps the notes beside the report', () => {
@@ -42,21 +43,34 @@ describe('the read', () => {
   });
 });
 
-describe('a whole-book question', () => {
-  it.each([
-    ['How consistent are my chapters?', true],
-    ['write me a report on my chapters and how consistent they are? do they use similar numbers of code blocks?', true],
-    ['look through my table of contents and chapter layout. whats good? whats working?', true],
-    ['What are the strengths and weaknesses of the book?', true],
-    ['Does each chapter end on something built?', false],
-    ['How consistent are my chapters? (Again, as the book is now: a new report.)', true],
-    ['review this chapter. whats working, whats not?', false],
-    ['compare the structure and layout of this chapter to chapter 3', false],
-    ['How does chapter 3 compare with chapter 22?', false],
-    ['Is ch 18 working?', false],
-    ['why do you say that?', false],
-  ])('“%s”: %s', (text, whole) => {
-    expect(wantsWholeBookRead(text)).toBe(whole);
+describe('a reply that asks to have the whole book read', () => {
+  const ASK = '```wholebook\nwhy: It rests on the text of every chapter.\n```';
+  it('is read, with why', () => {
+    expect(readAsked(ASK)).toEqual({ why: 'It rests on the text of every chapter.' });
+    expect(readAsked(`Sure.\n\n${ASK}\n`)).toEqual({ why: 'It rests on the text of every chapter.' });
+    expect(readAsked('```wholebook\n```')).toEqual({ why: '' });
+  });
+
+  it('is none while it’s being written, or without the block', () => {
+    expect(readAsked('```wholebook\nwhy: It re')).toBeNull();
+    expect(readAsked('The whole book. ```wholebooks')).toBeNull();
+    expect(readAsked('```report\ntitle: T\n```')).toBeNull();
+  });
+
+  it('is shown without its block', () => {
+    expect(withoutReadAsked(`Sure.\n\n${ASK}`)).toBe('Sure.');
+    expect(withoutReadAsked('Sure.\n```wholebook\nwhy: It')).toBe('Sure.');
+    expect(withoutReadAsked(ASK)).toBe('');
+    expect(withoutReadAsked('No block.')).toBe('No block.');
+  });
+
+  it('is described by the instructions as the parser reads it', () => {
+    expect(readAsked(REPORT_INSTRUCTIONS)?.why).toMatch(/^Whether the chapters are consistent/);
+  });
+
+  it('sends the question with the notes, since the author’s message only says yes', () => {
+    expect(readReminder({ question: 'How consistent\nare they?', chapters: CHAPTERS, state: 'done' })).toContain('“How consistent are they?”');
+    expect(readChoiceMessage(true)).not.toBe(readChoiceMessage(false));
   });
 });
 

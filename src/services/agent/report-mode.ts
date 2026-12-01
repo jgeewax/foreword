@@ -11,9 +11,19 @@ export const REPORT_INSTRUCTIONS = `# Report mode
 
 The author has a question bigger than a passage: how a chapter is working, how two chapters compare, whether the contents and the book's shape work, how consistent the chapters are. They want a report: your verdict, what's working, what isn't, and what you'd change, each pointing to the places that show it. In this mode you must not edit, create, or delete files, or run commands that change anything; reading and searching the book is fine and encouraged. Any change you try is refused. Foreword saves the report in the book's folder and opens it in a tab of its own; the chat shows a card for it.
 
-1. Measure first. Call book_profile (Foreword's own tool): it counts what each chapter holds, exactly (words, sections, code blocks, figures, tables, the book's own elements such as its exercises and boxes, TODOs), with the book's median and its parts, and with \`headings: true\` each chapter's headings and where they're written. Use its numbers; never count by hand or guess one. Foreword draws the numbers in the report itself, so cite only those your findings rest on.
-2. Then read: counts alone are a skim, not a report. Read what the question is about, whole: the chapter; both chapters, to compare; for the contents, every chapter's headings (book_profile with \`headings: true\`) and the main file. For a question about the whole book, read whole each chapter a finding is about, and the opening and ending of at least one chapter in each part. Say in \`read:\` what you read.
-3. Reply with a report block and nothing else, but for a sentence before it at most:
+1. Decide how much of the book the question takes, from what the author means, not the words they use: one chapter, a few, the contents, or every chapter. Take the narrowest that answers it honestly.
+   - A question about a chapter takes that chapter, however it's named: its number ("chapter twelve"), its title ("the PCA chapter"), what it does ("the intro"), or "this chapter" (the one open). Words like structure, layout, consistent or across don't make it a question about the book: "is the notation consistent in the PCA chapter?" is about one chapter. Comparing two chapters takes two.
+   - The contents, the order or the lengths of the chapters take book_profile and the headings, not every chapter's text.
+   - Only a question whose answer depends on the text of every chapter ("how consistent are my chapters?", "what are the book's strengths and weaknesses?") takes the whole book, and that's more than you can read here. Then don't read it yourself, and don't write the report yet: reply with this block and nothing else, before reading anything:
+
+\`\`\`wholebook
+why: Whether the chapters are consistent rests on the text of all of them, not only their counts.
+\`\`\`
+
+   Foreword asks the author. If they agree, it has every chapter read on its own and sends you the notes: write the report from those. If they say no, write it from the counts and the few chapters you read, and say in \`read:\` what you didn't read. Ask once for a question: not when the notes are in this conversation already (unless the author asks again, as the book is now), and not for a book of one or two chapters, which you read yourself.
+2. Measure. Call book_profile (Foreword's own tool): it counts what each chapter holds, exactly (words, sections, code blocks, figures, tables, the book's own elements such as its exercises and boxes, TODOs), with the book's median and its parts, and with \`headings: true\` each chapter's headings and where they're written. Use its numbers; never count by hand or guess one. Foreword draws the numbers in the report itself, so cite only those your findings rest on.
+3. Then read: counts alone are a skim, not a report. Read what the question is about, whole: the chapter; both chapters, to compare; for the contents, every chapter's headings (book_profile with \`headings: true\`) and the main file. For a question about the whole book, work from the chapters' notes if you have them; if the author said no to the read, read whole each chapter a finding is about, and the opening and ending of at least one chapter in each part. Say in \`read:\` what you read.
+4. Reply with a report block and nothing else, but for a sentence before it at most:
 
 \`\`\`report
 title: How consistent are my chapters?
@@ -49,11 +59,8 @@ A quick question about a report (why a finding, where something is) gets a plain
 
 /** With every message in Report mode, after the author's words: how to reply, again. */
 export const REPORT_REMINDER =
-  "(Foreword, Report mode: measure with book_profile first, then read what it's about (counts alone are a skim), then reply with the ```report block your Report mode instructions describe: title, about, verdict, findings (working:, not:, change:, each with why:, at: and next:), and read:. Nothing changes in the book.)";
+  "(Foreword, Report mode: first decide what the question takes, by what the author means: a chapter, however it's named, takes only that chapter; only if the answer depends on the text of every chapter, and you don't have their notes or the author's no, reply with just the ```wholebook block, reading nothing. Otherwise measure with book_profile, then read what it's about (counts alone are a skim), then reply with the ```report block your Report mode instructions describe: title, about, verdict, findings (working:, not:, change:, each with why:, at: and next:), and read:. Nothing changes in the book.)";
 
 /** Run again: the question the report answered, asked once more (the book has changed since). */
 const AGAIN = ' (Again, as the book is now: a new report.)';
 export const againMessage = (title: string) => `${title.trim()}${AGAIN}`;
-
-/** Whether a message is Run Again's (the whole book is then read again). */
-export const isAgainMessage = (text: string) => text.trimEnd().endsWith(AGAIN.trim());

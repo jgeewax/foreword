@@ -195,8 +195,8 @@ export function withLatestTurn(kept: readonly ChatItem[], theirs: readonly ChatI
 /** A reply as the assistant has it, with what Foreword added to it when it was kept. */
 function withOwnState(theirs: ChatItem, kept: ChatItem | undefined): ChatItem {
   if (theirs.kind !== 'assistant' || kept?.kind !== 'assistant') return theirs;
-  const { options, taskCheck, modeSuggestion, made, removed } = kept;
-  return { ...theirs, ...(options && { options }), ...(taskCheck && { taskCheck }), ...(modeSuggestion && { modeSuggestion }), ...(made && { made }), ...(removed && { removed }) };
+  const { options, taskCheck, modeSuggestion, readChoice, made, removed } = kept;
+  return { ...theirs, ...(options && { options }), ...(taskCheck && { taskCheck }), ...(modeSuggestion && { modeSuggestion }), ...(readChoice && { readChoice }), ...(made && { made }), ...(removed && { removed }) };
 }
 
 /**

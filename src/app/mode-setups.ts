@@ -15,6 +15,7 @@ import { describeTool, NO_NAMES } from './tool-labels';
 import { EARLIER_CHIP, EARLIER_INTRO } from '../services/agent/message-context';
 import { AGENT_MODES, withoutModeOffer, type AgentMode } from '../services/agent/modes';
 import { answersMessage } from '../services/agent/questions';
+import { withoutReadAsked } from '../services/agent/report-read';
 import type { ModelRef } from '../services/agent/types';
 
 export type ModeSetup = {
@@ -110,7 +111,7 @@ export function chatSoFar(items: readonly ChatItem[], after: string | null, root
       const attached = it.attachments.filter((a) => a !== EARLIER_CHIP);
       say('Author', `${it.text.trim()}${attached.length ? `\n(With: ${attached.join(', ')})` : ''}`);
     } else if (it.kind === 'assistant') {
-      const text = withoutMarker(withoutModeOffer(it.text)).trim();
+      const text = withoutMarker(withoutReadAsked(withoutModeOffer(it.text))).trim();
       if (text) say(speaker, text);
     } else if (it.kind === 'tool' && it.status !== 'running') {
       const label = describeTool(it.name, it.input, names).done;

@@ -67,8 +67,8 @@ import { fileTabs, GIT_TAB, GUIDE_TAB, HISTORY_FILE_TAB, HISTORY_TAB, isViewTab,
 import { profileBook, type BookProfile } from './book-profile';
 import { findingMessage, isReportFile, parseReportFile, reportEntry, reportMarkdown, reportNumbers, reportPath, withTodoAt, writtenStamp, REPORTS_DIR, type ReportEntry, type ReportNumbers, type SavedReport } from './reports';
 import { hasReport, reportOf, type Finding, type ReportNext } from '../services/agent/report-block';
-import { againMessage, isAgainMessage } from '../services/agent/report-mode';
-import { fastModel, NOTES_INSTRUCTIONS, notesMarkdown, notesMessage, notesOf, READ_LANES, readRate, readReminder, wantsWholeBookRead, type BookRead, type ChapterRead } from '../services/agent/report-read';
+import { againMessage } from '../services/agent/report-mode';
+import { fastModel, NO_READ_REMINDER, NOTES_INSTRUCTIONS, notesMarkdown, notesMessage, notesOf, READ_LANES, readAsked, readChoiceMessage, readRate, readReminder, readSecondsLeft, type BookRead, type ChapterRead } from '../services/agent/report-read';
 import { todoKey, type BookChapter, type TodoRef, type TodoScope } from './todo-tab';
 import { bookFolder, type BookLocation, PAPER_TEMPLATES, paperExtras, paperSetupMessage, TEMPLATES, templateFiles, typstLength } from '../templates';
 import { SAMPLES, SAMPLES_FOLDER } from '../samples';
@@ -209,6 +209,8 @@ export type ChatItem =
       version?: string | null;
       /** A whole-book report's read before it: how many chapters, how many were read, and whether the author cut it short. */
       read?: { chapters: number; read: number; skimmed?: boolean };
+      /** The author's yes to reading every chapter: the question they're read for (Try again reads for it too). */
+      readFor?: string;
     }
   | {
       kind: 'assistant';
@@ -218,6 +220,8 @@ export type ChatItem =
       options?: OptionsState;
       taskCheck?: 'ask' | 'dismissed';
       modeSuggestion?: ModeSuggestion;
+      /** A reply that asked to have the whole book read (its ```wholebook block): what the author said, once they have. */
+      readChoice?: 'read' | 'skipped';
       /** An Ask answer's changes made from its card, by number: in the editor, or sent to Write mode to make. */
       made?: Record<number, 'here' | 'write'>;
       /** Those made in the editor that only took words out: what they took, and the text either side, so Show and Undo find the place. */
@@ -2803,7 +2807,7 @@ export class Studio {
         .slice(0, items.indexOf(item))
         .reverse()
         .find((i): i is Extract<ChatItem, { kind: 'user' }> => i.kind === 'user');
-      const title = draft.title || messageLine(asked?.text ?? '') || 'Report';
+      const title = draft.title || messageLine(asked?.readFor ?? asked?.text ?? '') || 'Report';
       const now = new Date();
       const profile = await this.bookProfile().catch(() => null);
       const by = asked?.by ? [ASSISTANT_NAMES[asked.by.assistant], asked.by.model].filter(Boolean).join(' · ') : '';
@@ -2934,6 +2938,39 @@ export class Studio {
   private effortBack: { sessionId: string; model: ModelRef; effort: string } | null = null;
 
   /**
+   * What reading every chapter would take, for the card that asks: how many
+   * chapters and words, and about how long at the speed of the last read on the
+   * same model and effort (null: none yet), and what would read them.
+   */
+  async readPlan(): Promise<{ chapters: number; words: number; seconds: number | null; reader: { model: string; effort: string | null } } | null> {
+    const profile = await this.bookProfile().catch(() => null);
+    if (!profile || profile.chapters.length < READ_AT_LEAST) return null;
+    const reader = await this.chapterReader();
+    const rate = (readJson<Record<string, number>>(READ_RATES_KEY) ?? {})[reader.key];
+    const chapters = profile.chapters.map((c): ChapterRead => ({ path: c.path, number: c.number, title: c.title, state: 'waiting', words: c.words }));
+    return { chapters: chapters.length, words: chapters.reduce((t, c) => t + (c.words ?? 0), 0), seconds: rate ? readSecondsLeft({ chapters, rate }, Date.now()) : null, reader: { model: reader.name, effort: reader.effortName } };
+  }
+
+  /**
+   * The author's answer to a reply that asks to have the whole book read: yes
+   * reads every chapter, then has the report written; no has it written
+   * without. Nothing is read before it.
+   */
+  async takeReadChoice(itemId: string, go: boolean) {
+    const items = this.state.agent.items;
+    const at = items.findIndex((it) => it.id === itemId);
+    const item = items[at];
+    if (item?.kind !== 'assistant' || item.readChoice || !readAsked(item.text) || this.state.agent.running || items.slice(at + 1).some((it) => it.kind === 'user')) return;
+    const asked = items.slice(0, at).findLast((it): it is Extract<ChatItem, { kind: 'user' }> => it.kind === 'user');
+    if (!(await this.enterMode('report'))) return;
+    const choose = (readChoice: 'read' | 'skipped' | undefined) => this.updateItem(itemId, (it) => (it.kind === 'assistant' ? { ...it, readChoice } : it));
+    choose(go ? 'read' : 'skipped');
+    const sent = await this.send(readChoiceMessage(go), go && asked ? { read: { question: asked.text } } : {});
+    // Not sent (it said why): asked again.
+    if (!sent) choose(undefined);
+  }
+
+  /**
    * Each chapter read on its own, a few at a time, in conversations of their
    * own with the same assistant, model and effort, read-only, kept out of the
    * Tasks view: the notes to send with the message (null: no read, the book
@@ -3051,6 +3088,16 @@ export class Studio {
     this.updateItem(userId, (it) => (it.kind === 'user' ? { ...it, read: { chapters: read.chapters.length, read: count, ...(how === 'skim' && { skimmed: true }) } } : it));
     if (here()) this.setAgent({ reading: null, activity: { phase: 'sending', since: Date.now() } });
     return how === 'stop' ? 'stopped' : readReminder(read);
+  }
+
+  /** The notes a read already made for the message `from`, for Try again: nothing is read twice (null: none, or it was stopped). */
+  private keptNotes(from: string | undefined, userId: string): string | null {
+    const read = from ? this.readNotes.get(from) : undefined;
+    const count = read?.chapters.filter((c) => c.state === 'done').length ?? 0;
+    if (!read || read.state === 'stopped' || !count) return null;
+    this.readNotes.set(userId, read);
+    this.updateItem(userId, (it) => (it.kind === 'user' ? { ...it, read: { chapters: read.chapters.length, read: count, ...(read.state === 'skimmed' && { skimmed: true }) } } : it));
+    return readReminder(read);
   }
 
   /** A TODO for a finding, on the line before its first place (undoable in the editor). */
@@ -7049,11 +7096,13 @@ export class Studio {
 
   /**
    * `files`: these instead of the message box's (Try again: the same files as before); `again`: these passages and change
-   * instead of the box's and the selection (Try again's), which stay; `picked`: Auto's reason for the mode it's in (sendTyped).
+   * instead of the box's and the selection (Try again's), which stay; `picked`: Auto's reason for the mode it's in (sendTyped);
+   * `read`: every chapter read first for this question, as the author agreed to (takeReadChoice), or, for Try again, the notes
+   * already made for the message `from`.
    */
   async send(
     text: string,
-    { delivery = 'queue' as Delivery, files: given, again, picked }: { delivery?: Delivery; files?: AttachedFile[]; again?: { attachments: Attachment[]; change: ChangeNote | null }; picked?: string } = {},
+    { delivery = 'queue' as Delivery, files: given, again, picked, read }: { delivery?: Delivery; files?: AttachedFile[]; again?: { attachments: Attachment[]; change: ChangeNote | null }; picked?: string; read?: { question: string; from?: string } } = {},
   ): Promise<boolean> {
     // The mode just chosen: its assistant, model and effort first.
     await this.setupReady();
@@ -7063,7 +7112,7 @@ export class Studio {
     const boxFiles = given ?? state.files;
     if (!agent || state.status !== 'ready' || (!text.trim() && !boxFiles.length)) return false;
     // While a turn runs, the message waits for it (or, "send now", joins it at its next step).
-    if (state.running) return this.queueMessage(text, delivery, given);
+    if (state.running) return read ? false : this.queueMessage(text, delivery, given);
     // A reply's questions, passed over: the author wrote something else instead.
     const passedOver = (it: ChatItem): it is QuestionItem => it.kind === 'question' && it.via === 'message' && it.state === 'pending';
     if (state.items.some(passedOver)) this.setAgent((a) => ({ items: a.items.map((it) => (passedOver(it) ? { ...it, state: 'dismissed' as const } : it)) }));
@@ -7090,7 +7139,7 @@ export class Studio {
       activity: { phase: 'sending', since: Date.now() },
       items: [
         ...a.items,
-        { kind: 'user', id: userId, text, attachments: [...attachments.map((x) => x.label), ...(change ? [changeLabel(change)] : []), ...(earlier ? [EARLIER_CHIP] : [])], ...(files.length && { files }), at: Date.now(), by: this.turnBy(), mode: a.mode, ...(picked && { picked }) },
+        { kind: 'user', id: userId, text, attachments: [...attachments.map((x) => x.label), ...(change ? [changeLabel(change)] : []), ...(earlier ? [EARLIER_CHIP] : [])], ...(files.length && { files }), at: Date.now(), by: this.turnBy(), mode: a.mode, ...(picked && { picked }), ...(read && { readFor: read.question }) },
       ],
     }));
     this.sentWith.set(userId, { attachments, change });
@@ -7149,16 +7198,16 @@ export class Studio {
       }
       // A brief that goes with this message, out of sight (the style guide's draft).
       if (this.pendingBrief) await agent.setInstructions(sessionId, this.pendingBrief.key, this.pendingBrief.text);
-      // A report on the whole book: each chapter read on its own first, and their notes go with the message (once a conversation, or again with Run Again).
-      if (state.mode === 'report' && wantsWholeBookRead(text) && (isAgainMessage(text) || !state.items.some((it) => it.kind === 'user' && it.read))) {
-        const notes = await this.readBook(text, userId);
+      // A report on the whole book, as the author agreed to: each chapter read on its own first, and their notes go with the message.
+      if (read) {
+        const notes = this.keptNotes(read.from, userId) ?? (await this.readBook(read.question, userId));
         if (notes === 'stopped') {
           this.setAgent({ running: false, activity: null });
           this.pushItem({ kind: 'notice', id: uid('n'), tone: 'info', text: 'Stopped while the chapters were being read: nothing was sent, so there’s no report.' });
           return true;
         }
+        context.push({ reminder: notes ?? NO_READ_REMINDER });
         if (notes) {
-          context.push({ reminder: notes });
           // The report itself, thought about harder (or as chosen), for this turn only.
           const write = this.reportWriteEffort();
           const { model, effort } = this.state.agent;
@@ -7202,7 +7251,7 @@ export class Studio {
     }
     if (on.effort && on.effort !== this.state.agent.effort && !(await this.selectEffort(on.effort))) return false;
     const again = this.sentWith.get(userId);
-    return this.send(user.text, { files: user.files ?? [], ...(again && { again }), ...(user.picked && { picked: user.picked }) });
+    return this.send(user.text, { files: user.files ?? [], ...(again && { again }), ...(user.picked && { picked: user.picked }), ...(user.readFor && { read: { question: user.readFor, from: userId } }) });
   }
 
   // ---- questions from the assistant ------------------------------------------------

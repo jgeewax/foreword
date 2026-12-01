@@ -145,6 +145,7 @@ export function aboutTime(seconds: number): string {
   return min <= 1 ? 'about a minute' : `about ${min} min`;
 }
 
+const messageWords = (t: string) => t.trim().replace(/\s+/g, ' ');
 const label = (c: ChapterRead) => (c.number !== null ? `chapter ${c.number}, “${c.title}”` : `“${c.title}”`);
 
 /**
@@ -152,11 +153,12 @@ const label = (c: ChapterRead) => (c.number !== null ? `chapter ${c.number}, “
  * notes, as a note from Foreword (it starts as a mode's reminder does, so the
  * chat shows the author's words without it).
  */
-export function readReminder(read: Pick<BookRead, 'chapters' | 'state'>): string {
+export function readReminder(read: Pick<BookRead, 'question' | 'chapters' | 'state'>): string {
   const done = read.chapters.filter((c) => c.state === 'done' && c.notes);
   const missing = read.chapters.filter((c) => !(c.state === 'done' && c.notes));
   const head = [
-    `${REMINDER_START}the chapter-by-chapter read: Foreword had ${done.length === read.chapters.length ? `each of the book's ${read.chapters.length} chapters` : `${done.length} of the book's ${read.chapters.length} chapters`} read on its own for this question, by an assistant like you, read-only. Its notes follow, chapter by chapter. Write the report from them, from book_profile's counts, and from what you read yourself to check a finding; don't read every chapter again.`,
+    `${REMINDER_START}the chapter-by-chapter read: Foreword had ${done.length === read.chapters.length ? `each of the book's ${read.chapters.length} chapters` : `${done.length} of the book's ${read.chapters.length} chapters`} read on its own for this question, by an assistant like you, read-only. Its notes follow, chapter by chapter. Write the report from them, from book_profile's counts, and from what you read yourself to check a finding; don't read every chapter again, or ask for it.`,
+    `The author's question, which the report answers and is titled with: “${messageWords(read.question)}”.`,
     missing.length ? `No notes for ${missing.map(label).join('; ')}${read.state === 'skimmed' ? ': the author had the read cut short, so skim those' : ': read those yourself if a finding needs them'}.` : '',
     'Say in `read:` that Foreword read every chapter for you, and what you read yourself.)',
   ]
@@ -166,16 +168,43 @@ export function readReminder(read: Pick<BookRead, 'chapters' | 'state'>): string
   return [head, ...notes].join('\n\n');
 }
 
-/** A chapter named or pointed to: "chapter 3", "ch 12", "this chapter" (not "each chapter", "the chapter layout"). */
-const NAMES_A_CHAPTER = /\b(?:chapter|ch\.?) ?\d+\b|\b(?:this|that|the|my|one|current) chapter\b(?! (?:layout|structure|order|lengths?|titles?|list|by chapter))/i;
-/** The book as a whole: its chapters, parts, contents, structure, how consistent it is. */
-const WHOLE_BOOK = /\b(?:chapters|parts|(?:the|my|this) (?:whole |entire )?(?:book|manuscript)|contents|toc|consisten(?:t|cy)|structure|layout|across)\b/i;
+// ---- The assistant asks for the read, and the author agrees (or not) ----
+//
+// Whether a question takes every chapter is the assistant's to judge (Report
+// mode's instructions); Foreword never guesses it from the author's words. A
+// reply that asks is a ```wholebook block, shown as a card, and nothing is read
+// until the author says so there.
 
-/** Whether a Report question covers the whole book (and so wants it read chapter by chapter), not a chapter or two. */
-export function wantsWholeBookRead(text: string): boolean {
-  const words = text.replace(/\s+/g, ' ');
-  return WHOLE_BOOK.test(words) && !NAMES_A_CHAPTER.test(words);
+const ASK_OPEN = /(^|\n)[ \t]*```+[ \t]*wholebook[ \t]*(?:\n|$)/i;
+const ASK_CLOSE = /(^|\n)[ \t]*```+[ \t]*(?=\n|$)/;
+
+/** What a reply asks for: the whole book read, and why (null: it doesn't ask, or is still asking). */
+export function readAsked(text: string): { why: string } | null {
+  const open = ASK_OPEN.exec(text);
+  if (!open) return null;
+  const rest = text.slice(open.index + open[0].length);
+  const close = ASK_CLOSE.exec(rest);
+  if (!close) return null;
+  const why = (/^[ \t*-]*why[ \t*]*:(.*(?:\n(?!\s*\w+:).*)*)/im.exec(rest.slice(0, close.index))?.[1] ?? '').replace(/\s+/g, ' ').trim();
+  return { why: why.length > 400 ? `${why.slice(0, 399).trimEnd()}…` : why };
 }
+
+/** The reply as the chat shows it: without the block that asks, or the start of one still being written. */
+export function withoutReadAsked(text: string): string {
+  const open = ASK_OPEN.exec(text);
+  if (!open) return text;
+  const rest = text.slice(open.index + open[0].length);
+  const close = ASK_CLOSE.exec(rest);
+  const after = close ? rest.slice(close.index + close[0].length) : '';
+  return [text.slice(0, open.index + open[1].length).trimEnd(), after.trim()].filter(Boolean).join('\n\n');
+}
+
+/** The author's answer on the card, sent as their next message. */
+export const readChoiceMessage = (go: boolean) =>
+  go ? 'Read every chapter first, then write the report.' : 'Don’t read every chapter. Write the report from Foreword’s counts and what you read yourself.';
+
+/** With the author's yes, when there was no read to make (a book of a chapter or two). */
+export const NO_READ_REMINDER = `${REMINDER_START}the chapter-by-chapter read: this book has too few chapters for one, so read them yourself and write the report. Don't ask for the read again.)`;
 
 /** The read's notes as a file beside the report (`<report>.notes.md`), for the author to see what each chapter's reader found. */
 export function notesMarkdown(title: string, read: Pick<BookRead, 'chapters'>): string {
